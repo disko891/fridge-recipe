@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: recipe-api
-        image: 도커허브ID/recipe-api:1.0.0
+        image: 도커허브ID/recipe-api:1.3.0
         ports:
         - containerPort: 8000
         envFrom:

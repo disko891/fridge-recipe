@@ -10,23 +10,275 @@
   "panels": [
     {
       "id": 1,
-      "title": "서비스 상태: 사용 가능한 Pod 수",
-      "type": "stat",
+      "title": "앱별 상태",
+      "description": "막대는 허용된 최대치(limits)에 비해 얼마나 쓰는지입니다. 70%부터 노란색, 90%부터 빨간색입니다.",
+      "type": "table",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
         "x": 0,
-        "y": 0
+        "y": 0,
+        "w": 18,
+        "h": 9
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "none"
+          "custom": {
+            "align": "left"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "앱"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "recipe-api": {
+                        "text": "추천 API"
+                      },
+                      "user-app": {
+                        "text": "사용자 화면"
+                      },
+                      "chroma": {
+                        "text": "레시피 저장소"
+                      },
+                      "admin-app": {
+                        "text": "관리자 화면"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "준비된 Pod"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "suffix:개"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#c4322f",
+                      "value": null
+                    },
+                    {
+                      "color": "#1a7f37",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPU (최대치 대비)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#3987e5",
+                      "value": null
+                    },
+                    {
+                      "color": "#c98500",
+                      "value": 0.7
+                    },
+                    {
+                      "color": "#e66767",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "메모리 (최대치 대비)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#3987e5",
+                      "value": null
+                    },
+                    {
+                      "color": "#c98500",
+                      "value": 0.7
+                    },
+                    {
+                      "color": "#e66767",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "30분 재시작"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "suffix:회"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "#b26a00",
+                      "value": 1
+                    },
+                    {
+                      "color": "#c4322f",
+                      "value": 3
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "lg"
       },
       "targets": [
         {
@@ -35,30 +287,132 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "kube_deployment_status_replicas_available{namespace=\"fridge-recipe\"}",
-          "legendFormat": "{{deployment}}"
+          "expr": "sum by (app) (label_replace(kube_deployment_status_replicas_available{namespace=\"fridge-recipe\"}, \"app\", \"$1\", \"deployment\", \"(.*)\"))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (app) (label_replace(rate(container_cpu_usage_seconds_total{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\", container!=\"\"}[5m]), \"app\", \"$1\", \"pod\", \"(admin-app|chroma|recipe-api|user-app)-.*\")) / sum by (app) (label_replace(kube_pod_container_resource_limits{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\", resource=\"cpu\"} * on (namespace, pod) group_left () (kube_pod_status_phase{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\", phase=\"Running\"} == 1), \"app\", \"$1\", \"pod\", \"(admin-app|chroma|recipe-api|user-app)-.*\"))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (app) (label_replace(container_memory_working_set_bytes{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\", container!=\"\"}, \"app\", \"$1\", \"pod\", \"(admin-app|chroma|recipe-api|user-app)-.*\")) / sum by (app) (label_replace(kube_pod_container_resource_limits{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\", resource=\"memory\"} * on (namespace, pod) group_left () (kube_pod_status_phase{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\", phase=\"Running\"} == 1), \"app\", \"$1\", \"pod\", \"(admin-app|chroma|recipe-api|user-app)-.*\"))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum by (app) (label_replace(increase(kube_pod_container_status_restarts_total{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\"}[30m]), \"app\", \"$1\", \"pod\", \"(admin-app|chroma|recipe-api|user-app)-.*\")))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "app",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true,
+              "Time 4": true
+            },
+            "renameByName": {
+              "app": "앱",
+              "Value #A": "준비된 Pod",
+              "Value #B": "CPU (최대치 대비)",
+              "Value #C": "메모리 (최대치 대비)",
+              "Value #D": "30분 재시작"
+            }
+          }
         }
       ]
     },
     {
       "id": 2,
-      "title": "Pod 상태",
+      "title": "실행 중인 Pod",
+      "description": "Running 상태인 Pod 수입니다.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 0
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "none"
+          "unit": "suffix:개",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#c4322f",
+                "value": null
+              },
+              {
+                "color": "#1a7f37",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "없음"
         },
         "overrides": []
+      },
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "titleSize": 18,
+          "valueSize": 44
+        }
       },
       "targets": [
         {
@@ -67,30 +421,65 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (phase) (kube_pod_status_phase{namespace=\"fridge-recipe\"})",
-          "legendFormat": "{{phase}}"
+          "expr": "sum(kube_pod_status_phase{namespace=\"fridge-recipe\", phase=\"Running\"}) or vector(0)",
+          "legendFormat": ""
         }
       ]
     },
     {
       "id": 3,
-      "title": "재시작 횟수",
-      "type": "timeseries",
+      "title": "문제 있는 Pod",
+      "description": "Pending, Failed, Unknown 상태인 Pod 수입니다. 0이 정상입니다.",
+      "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 8
+        "x": 18,
+        "y": 4,
+        "w": 6,
+        "h": 5
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "none"
+          "unit": "suffix:개",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#1a7f37",
+                "value": null
+              },
+              {
+                "color": "#c4322f",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "없음"
         },
         "overrides": []
+      },
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "titleSize": 18,
+          "valueSize": 44
+        }
       },
       "targets": [
         {
@@ -99,30 +488,129 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (pod) (kube_pod_container_status_restarts_total{namespace=\"fridge-recipe\"})",
-          "legendFormat": "{{pod}}"
+          "expr": "sum(kube_pod_status_phase{namespace=\"fridge-recipe\", phase=~\"Failed|Pending|Unknown\"}) or vector(0)",
+          "legendFormat": ""
         }
       ]
     },
     {
       "id": 4,
-      "title": "CPU 사용량 (코어)",
+      "title": "CPU 사용량 (앱별 합계, 코어)",
+      "description": "같은 앱의 Pod를 모두 더한 값입니다.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 8
+        "x": 0,
+        "y": 9,
+        "w": 8,
+        "h": 9
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "none"
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 60000,
+            "gradientMode": "none",
+            "axisSoftMin": 0
+          },
+          "decimals": 2
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "recipe-api"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "추천 API"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "user-app"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "사용자 화면"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d95926"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "chroma"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "레시피 저장소"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin-app"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "관리자 화면"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c98500"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
@@ -131,30 +619,129 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"fridge-recipe\", container!=\"\"}[5m]))",
-          "legendFormat": "{{pod}}"
+          "expr": "sum by (app) (label_replace(rate(container_cpu_usage_seconds_total{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\", container!=\"\"}[5m]), \"app\", \"$1\", \"pod\", \"(admin-app|chroma|recipe-api|user-app)-.*\"))",
+          "legendFormat": "{{app}}"
         }
       ]
     },
     {
       "id": 5,
-      "title": "메모리 사용량",
+      "title": "메모리 사용량 (앱별 합계)",
+      "description": "같은 앱의 Pod를 모두 더한 값입니다.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 16
+        "x": 8,
+        "y": 9,
+        "w": 8,
+        "h": 9
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 60000,
+            "gradientMode": "none",
+            "axisSoftMin": 0
+          },
+          "decimals": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "recipe-api"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "추천 API"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "user-app"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "사용자 화면"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d95926"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "chroma"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "레시피 저장소"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin-app"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "관리자 화면"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c98500"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
@@ -163,30 +750,104 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"fridge-recipe\", container!=\"\"})",
-          "legendFormat": "{{pod}}"
+          "expr": "sum by (app) (label_replace(container_memory_working_set_bytes{namespace=\"fridge-recipe\", pod=~\"(admin-app|chroma|recipe-api|user-app)-.*\", container!=\"\"}, \"app\", \"$1\", \"pod\", \"(admin-app|chroma|recipe-api|user-app)-.*\"))",
+          "legendFormat": "{{app}}"
         }
       ]
     },
     {
       "id": 6,
-      "title": "HPA Pod 수 (recipe-api)",
+      "title": "자동 확장: 추천 API의 Pod 수",
+      "description": "요청이 몰리면 2개에서 최대 4개까지 늘어납니다.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 16
+        "x": 16,
+        "y": 9,
+        "w": 8,
+        "h": 9
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "none"
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 60000,
+            "gradientMode": "none",
+            "axisSoftMin": 0,
+            "lineInterpolation": "stepAfter"
+          },
+          "decimals": 0,
+          "min": 0,
+          "max": 5
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "지금"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 15
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "최대"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8a8a86"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
@@ -196,7 +857,16 @@
             "uid": "prometheus"
           },
           "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"fridge-recipe\"}",
-          "legendFormat": "{{horizontalpodautoscaler}}"
+          "legendFormat": "지금"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "kube_horizontalpodautoscaler_spec_max_replicas{namespace=\"fridge-recipe\"}",
+          "legendFormat": "최대"
         }
       ]
     }
