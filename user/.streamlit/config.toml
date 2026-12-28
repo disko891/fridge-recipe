@@ -1,0 +1,20 @@
+[server]
+enableStaticServing = true
+[client]
+toolbarMode = "minimal"
+[theme]
+base = "light"
+primaryColor = "#C8322B"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F5F3"
+textColor = "#221F1E"
+borderColor = "#DEDCD8"
+baseRadius = "small"
+font = "Noto Sans KR:https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap"
+headingFontWeights = [800, 700, 700, 700]
+headingFontSizes = ["2.6rem", "1.7rem", "1.3rem", "1.2rem"]
+[theme.sidebar]
+backgroundColor = "#FBEDEA"
+secondaryBackgroundColor = "#FFFFFF"
+borderColor = "#E5C9C4"
+showWidgetBorder = true
