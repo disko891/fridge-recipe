@@ -1,0 +1,14 @@
+[Unit]
+Description=GPU and Ollama exporter for Prometheus
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+User=ollama
+Environment="REQUIRED_MODELS=gemma3:4b embeddinggemma"
+ExecStart=/usr/bin/python3 /usr/local/bin/gpu_ollama_exporter.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

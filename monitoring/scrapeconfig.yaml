@@ -1,0 +1,13 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: gpu-ollama
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  scrapeInterval: 15s
+  scrapeTimeout: 10s
+  staticConfigs:
+  - targets:
+    - "192.168.0.40:9835"
