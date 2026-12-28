@@ -4,7 +4,7 @@ metadata:
   name: recipe-config
   namespace: fridge-recipe
 data:
-  OLLAMA_URL: "http://PC1의IP:11434"
+  OLLAMA_URL: "http://192.168.0.40:11434"
   OLLAMA_URL_BACKUP: ""
   CHROMA_HOST: "chroma-svc"
   CHROMA_PORT: "8000"
