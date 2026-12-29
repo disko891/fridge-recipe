@@ -14,7 +14,7 @@ spec:
       restartPolicy: Never
       containers:
       - name: restore
-        image: 도커허브ID/recipe-api:1.3.0
+        image: won890325/recipe-api:1.3.0
         command: ["python", "backup.py", "restore"]
         env:
         - name: API_URL
