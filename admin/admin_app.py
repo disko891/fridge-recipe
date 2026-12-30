@@ -38,7 +38,7 @@ if not st.session_state.login:
     st.stop()
 
 st.title("레시피 관리자")
-menu = st.sidebar.radio("메뉴 선택", ["레시피 등록·수정", "사용자 제안 확인", "레시피 목록·삭제", "파일로 한꺼번에 등록", "서비스 상태"])
+menu = st.sidebar.radio("메뉴 선택", ["레시피 등록·수정", "사용자 제안 확인", "레시피 목록·삭제", "파일로 한꺼번에 등록", "회원 관리", "서비스 상태"])
 
 if menu == "레시피 등록·수정":
     data = call("GET", "/api/recipes")
@@ -135,6 +135,40 @@ elif menu == "파일로 한꺼번에 등록":
             res = call("POST", "/api/recipes", json=items)
         if res:
             st.success(f"{res['saved']}개 저장 완료")
+elif menu == "회원 관리":
+    if "notice" in st.session_state:
+        st.success(st.session_state.pop("notice"))
+    if "temp_password" in st.session_state:
+        username, password = st.session_state.pop("temp_password")
+        st.warning(f"{username} 회원의 임시 비밀번호입니다. 지금 한 번만 보이니 본인에게 전하고, "
+                   "로그인한 뒤 비밀번호를 바꾸라고 알려 주세요.")
+        st.code(password, language=None)
+    data = call("GET", "/api/users")
+    if data is None:
+        st.stop()
+    st.metric("회원 수", data["count"])
+    if not data["users"]:
+        st.info("가입한 회원이 없습니다.")
+        st.stop()
+    st.dataframe([{"아이디": u["username"], "가입한 때": u["created_at"],
+                   "상태": "정지" if u["disabled"] else "잠김(비밀번호 오류)" if u["locked"] else "정상"}
+                  for u in data["users"]])
+    users = {u["username"]: u for u in data["users"]}
+    target = st.selectbox("관리할 회원", list(users))
+    disabled = users[target]["disabled"]
+    if st.button("정지 해제" if disabled else "이용 정지"):
+        if call("POST", f"/api/users/{target}/status", json={"disabled": not disabled}):
+            st.session_state.notice = f"{target} 회원을 " + ("정지 해제했습니다." if disabled else "정지했습니다.")
+            st.rerun()
+    if st.button("임시 비밀번호 발급"):
+        res = call("POST", f"/api/users/{target}/reset-password")
+        if res:
+            st.session_state.temp_password = (target, res["password"])
+            st.rerun()
+    sure = st.checkbox("삭제하면 되돌릴 수 없음을 확인했습니다.", key=f"sure_{target}")
+    if st.button("회원 삭제", disabled=not sure) and call("DELETE", f"/api/users/{target}"):
+        st.session_state.notice = f"{target} 회원을 삭제했습니다."
+        st.rerun()
 elif menu == "서비스 상태":
     for path in ["/api/healthz", "/api/readyz"]:
         try:

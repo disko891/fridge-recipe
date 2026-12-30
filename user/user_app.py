@@ -1,4 +1,4 @@
-import os
+import os, re
 import requests
 import streamlit as st
 from images import dish_image, with_icon
@@ -150,6 +150,133 @@ def propose():
         st.error(f"API 오류 {r.status_code}")
 
 
+def auth(method, path, body=None):
+    """회원 API를 부름. 연결할 수 없으면 None"""
+    try:
+        return requests.request(method, f"{API_URL}/api/auth/{path}", json=body, timeout=30,
+                                headers={"X-User-Token": st.session_state.get("token", "")})
+    except requests.RequestException:
+        return None
+
+
+def auth_error(r):
+    if r is None:
+        st.error("API 서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요.")
+    elif r.status_code == 422:
+        st.error("입력한 내용의 길이나 글자를 확인하세요.")
+    elif r.status_code in (401, 403, 409, 429):
+        st.error(r.json()["detail"])
+    else:
+        st.error(f"API 오류 {r.status_code}")
+
+
+def forget_user():
+    """로그인 정보와 화면에 남은 결과를 지움. 같은 컴퓨터를 쓰는 다음 사람에게 보이지 않게 함"""
+    for key in ("token", "username", "result", "question", "ai", "ai_names"):
+        st.session_state.pop(key, None)
+
+
+def start_login(username, password):
+    r = auth("POST", "login", {"username": username, "password": password})
+    if r is None or r.status_code != 200:
+        auth_error(r)
+        return
+    st.session_state["token"], st.session_state["username"] = r.json()["token"], r.json()["username"]
+    st.rerun()
+
+
+@st.dialog("로그인")
+def login_dialog():
+    with st.form("login", border=False):
+        username = st.text_input("아이디", max_chars=20, autocomplete="username")
+        password = st.text_input("비밀번호", type="password", max_chars=64, autocomplete="current-password")
+        go = st.form_submit_button("로그인", type="primary", width="stretch")
+    st.caption("비밀번호를 잊었으면 관리자에게 임시 비밀번호를 요청하세요.")
+    if go:
+        if username.strip() and password:
+            start_login(username.strip().lower(), password)
+        else:
+            st.error("아이디와 비밀번호를 적어 주세요.")
+
+
+def new_password_error(password, again):
+    if not 8 <= len(password) <= 64:
+        return "비밀번호는 8자 이상 64자 이하로 적어 주세요."
+    if password != again:
+        return "비밀번호 확인이 다릅니다."
+
+
+@st.dialog("회원가입")
+def signup_dialog():
+    with st.form("signup", border=False):
+        username = st.text_input("아이디 (영문 소문자, 숫자, 밑줄로 4~20자)", max_chars=20, autocomplete="username")
+        password = st.text_input("비밀번호 (8자 이상)", type="password", max_chars=64, autocomplete="new-password")
+        again = st.text_input("비밀번호 확인", type="password", max_chars=64, autocomplete="new-password")
+        go = st.form_submit_button("가입하기", type="primary", width="stretch")
+    st.caption("아이디에 이름이나 전화번호 같은 개인정보를 쓰지 마세요.")
+    if not go:
+        return
+    username = username.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_]{4,20}", username):
+        st.error("아이디는 영문 소문자, 숫자, 밑줄로 4~20자를 적어 주세요.")
+    elif error := new_password_error(password, again):
+        st.error(error)
+    else:
+        r = auth("POST", "signup", {"username": username, "password": password})
+        if r is not None and r.status_code == 200:
+            start_login(username, password)
+        else:
+            auth_error(r)
+
+
+@st.dialog("비밀번호 바꾸기")
+def password_dialog():
+    with st.form("password", border=False):
+        old = st.text_input("지금 비밀번호", type="password", max_chars=64, autocomplete="current-password")
+        new = st.text_input("새 비밀번호 (8자 이상)", type="password", max_chars=64, autocomplete="new-password")
+        again = st.text_input("새 비밀번호 확인", type="password", max_chars=64, autocomplete="new-password")
+        go = st.form_submit_button("바꾸기", type="primary", width="stretch")
+    if not go:
+        return
+    if not old:
+        st.error("지금 비밀번호를 적어 주세요.")
+    elif error := new_password_error(new, again):
+        st.error(error)
+    else:
+        r = auth("POST", "password", {"old": old, "new": new})
+        if r is not None and r.status_code == 200:
+            st.session_state["token"] = r.json()["token"]
+            st.session_state["notice"] = "비밀번호를 바꿨습니다."
+            st.rerun()
+        else:
+            auth_error(r)
+
+
+def account_section():
+    if "token" in st.session_state:
+        # 관리자가 정지하거나 삭제했으면 바로 로그아웃함. 연결 오류일 때는 그대로 둠
+        r = auth("GET", "me")
+        if r is not None and r.status_code == 401:
+            forget_user()
+            st.warning("로그인이 풀렸습니다. 다시 로그인해 주세요.")
+    if "notice" in st.session_state:
+        st.success(st.session_state.pop("notice"))
+    left, right = st.columns(2)
+    if "token" in st.session_state:
+        st.caption(f"{st.session_state['username']} 님으로 로그인했습니다.")
+        if left.button("로그아웃", width="stretch"):
+            auth("POST", "logout")
+            forget_user()
+            st.rerun()
+        if right.button("비밀번호 변경", width="stretch"):
+            password_dialog()
+    else:
+        if left.button("로그인", width="stretch"):
+            login_dialog()
+        if right.button("회원가입", width="stretch"):
+            signup_dialog()
+
+
 # ── 왼쪽: 입력 ─────────────────────────────────────
 try:
     names, groups = ingredient_names()
@@ -158,6 +285,8 @@ except requests.RequestException:
 
 with st.sidebar:
     st.header("냉장고 레시피")
+    account_section()
+    st.divider()
     with st.form("ask", border=False):
         message = st.text_area("무엇이 있고, 어떤 게 먹고 싶으세요?", placeholder="예: 계란이랑 김치 있어, 매콤한 거", max_chars=300, height=100)
         have = st.multiselect("있는 재료 (선택)", names, placeholder="골라 주세요")

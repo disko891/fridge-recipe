@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from ingredients import GROUPS, ALIASES, WIDE, parse, parse_unknown, expand_exclude, contains, violations, hidden, check_proposal
 from failover import AIDown, Failover, first_alive
+from accounts import AccountError, Accounts
 
 # 로그 형식: 시간, 수준, 내용 (kubectl logs로 확인)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -34,12 +35,17 @@ MAX_PROPOSALS = 100  # 승인 대기 제안의 최대 개수. 장난으로 DB가
 AI_URLS = [("main", OLLAMA_URL)] + ([("backup", OLLAMA_URL_BACKUP)] if OLLAMA_URL_BACKUP else [])
 ai = Failover([(name, ollama.Client(host=url, timeout=httpx.Timeout(60, connect=3))) for name, url in AI_URLS])
 health_ai = [(name, ollama.Client(host=url, timeout=2)) for name, url in AI_URLS]  # 상태 확인용: 2초 안에 응답 없으면 실패
-app = FastAPI(title="Fridge Recipe API", version="1.3.0")
+app = FastAPI(title="Fridge Recipe API", version="1.4.0")
 
 
 @app.exception_handler(AIDown)
 def ai_down(request, error):
     return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
+@app.exception_handler(AccountError)
+def account_error(request, error):
+    return JSONResponse(status_code=error.status, content={"detail": str(error)})
 
 
 @lru_cache(maxsize=1)
@@ -55,6 +61,11 @@ def get_collection():
 def get_proposals():
     # 승인 전 제안은 레시피와 다른 컬렉션에 둠. 그래서 추천에 절대 섞이지 않음
     return get_client().get_or_create_collection(name=f"{COLLECTION_NAME}-proposals")
+
+
+# 회원과 로그인도 레시피와 다른 컬렉션에 둠
+accounts = Accounts(lambda: get_client().get_or_create_collection(name=f"{COLLECTION_NAME}-users"),
+                    lambda: get_client().get_or_create_collection(name=f"{COLLECTION_NAME}-sessions"))
 
 
 def check_admin(token):
@@ -88,6 +99,28 @@ class Proposal(BaseModel):
     desc: str = Field(min_length=1, max_length=200)
     steps: list[Step] = Field(min_length=1, max_length=15)
     reference: str = Field(default="", max_length=150)  # 참고한 책이나 웹 주소. 직접 만든 요리면 비움
+
+
+NewPassword = Annotated[str, Field(min_length=8, max_length=64)]
+
+
+class SignupRequest(BaseModel):
+    username: str = Field(pattern=r"^[a-z0-9_]{4,20}$")
+    password: NewPassword
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=20)
+    password: str = Field(min_length=1, max_length=64)
+
+
+class PasswordRequest(BaseModel):
+    old: str = Field(min_length=1, max_length=64)
+    new: NewPassword
+
+
+class StatusRequest(BaseModel):
+    disabled: bool
 
 
 class RecommendRequest(BaseModel):
@@ -352,6 +385,36 @@ def create_proposal(item: Proposal):
     return {"id": p["id"], "status": "pending"}
 
 
+# ── 회원 기능 (로그인 뒤에는 X-User-Token 헤더 필요) ────
+@app.post("/api/auth/signup")
+def signup(req: SignupRequest):
+    accounts.register(req.username, req.password)
+    log.info("회원가입 완료")
+    return {"username": req.username}
+
+
+@app.post("/api/auth/login")
+def login(req: LoginRequest):
+    return {"username": req.username, "token": accounts.login(req.username, req.password)}
+
+
+@app.post("/api/auth/logout")
+def logout(x_user_token: str = Header(default="")):
+    accounts.logout(x_user_token)
+    return {"status": "ok"}
+
+
+@app.get("/api/auth/me")
+def me(x_user_token: str = Header(default="")):
+    user = accounts.current(x_user_token)
+    return {"username": user["username"], "created_at": user["created_at"]}
+
+
+@app.post("/api/auth/password")
+def change_password(req: PasswordRequest, x_user_token: str = Header(default="")):
+    return {"token": accounts.change_password(x_user_token, req.old, req.new)}
+
+
 # ── 관리자 기능 (X-Admin-Token 헤더 필요) ─────────────
 @app.get("/api/recipes")
 def list_recipes(x_admin_token: str = Header(default="")):
@@ -419,3 +482,36 @@ def reject_proposal(proposal_id: str, x_admin_token: str = Header(default="")):
     need_proposal(proposal_id).delete(ids=[proposal_id])
     log.info("제안 거절 id=%s", proposal_id)
     return {"rejected": proposal_id}
+
+
+@app.get("/api/users")
+def list_users(x_admin_token: str = Header(default="")):
+    check_admin(x_admin_token)
+    users = accounts.list()
+    return {"count": len(users), "users": users}
+
+
+@app.post("/api/users/{username}/status")
+def set_user_status(username: str, req: StatusRequest, x_admin_token: str = Header(default="")):
+    """이용 정지 또는 해제. 정지하면 로그인도 바로 풀림"""
+    check_admin(x_admin_token)
+    accounts.set_disabled(username, req.disabled)
+    log.info("회원 상태 변경 id=%s 정지=%s", username, req.disabled)
+    return {"username": username, "disabled": req.disabled}
+
+
+@app.post("/api/users/{username}/reset-password")
+def reset_user_password(username: str, x_admin_token: str = Header(default="")):
+    """임시 비밀번호를 만들어 한 번만 알려 줌"""
+    check_admin(x_admin_token)
+    password = accounts.reset_password(username)
+    log.info("회원 비밀번호 초기화 id=%s", username)
+    return {"username": username, "password": password}
+
+
+@app.delete("/api/users/{username}")
+def delete_user(username: str, x_admin_token: str = Header(default="")):
+    check_admin(x_admin_token)
+    accounts.delete(username)
+    log.info("회원 삭제 id=%s", username)
+    return {"deleted": username}

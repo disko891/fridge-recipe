@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: admin-app
-        image: won890325/admin-app:1.2.0
+        image: won890325/admin-app:1.3.0
         ports:
         - containerPort: 8080
         envFrom:
@@ -80,7 +80,7 @@ spec:
     spec:
       containers:
       - name: user-app
-        image: won890325/user-app:1.4.0
+        image: won890325/user-app:1.5.0
         ports:
         - containerPort: 8501
         envFrom:
