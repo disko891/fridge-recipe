@@ -9,7 +9,7 @@ services:
 
   recipe-api:
     build: ./recipe-api
-    image: ${DOCKERHUB_ID}/recipe-api:1.4.0
+    image: ${DOCKERHUB_ID}/recipe-api:1.5.0
     ports:
     - "8000:8000"
     environment:

@@ -1,0 +1,42 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: user-restore
+  namespace: fridge-recipe
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: user-restore
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: restore
+        image: won890325/recipe-api:1.5.0
+        command: ["python", "backup.py", "restore-users"]
+        env:
+        - name: API_URL
+          value: "http://recipe-api-svc:8000"
+        - name: BACKUP_DIR
+          value: "/backup"
+        - name: ADMIN_API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: app-secret
+              key: admin-api-token
+        volumeMounts:
+        - name: backup-data
+          mountPath: /backup
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+      volumes:
+      - name: backup-data
+        persistentVolumeClaim:
+          claimName: backup-pvc

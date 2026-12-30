@@ -1,16 +1,16 @@
 import os, re, hmac, json, time, logging, secrets
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 import chromadb
 import httpx
 import ollama
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Body, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from ingredients import GROUPS, ALIASES, WIDE, parse, parse_unknown, expand_exclude, contains, violations, hidden, check_proposal
 from failover import AIDown, Failover, first_alive
-from accounts import AccountError, Accounts
+from accounts import MAX_USERS, AccountError, Accounts
 
 # 로그 형식: 시간, 수준, 내용 (kubectl logs로 확인)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -35,7 +35,7 @@ MAX_PROPOSALS = 100  # 승인 대기 제안의 최대 개수. 장난으로 DB가
 AI_URLS = [("main", OLLAMA_URL)] + ([("backup", OLLAMA_URL_BACKUP)] if OLLAMA_URL_BACKUP else [])
 ai = Failover([(name, ollama.Client(host=url, timeout=httpx.Timeout(60, connect=3))) for name, url in AI_URLS])
 health_ai = [(name, ollama.Client(host=url, timeout=2)) for name, url in AI_URLS]  # 상태 확인용: 2초 안에 응답 없으면 실패
-app = FastAPI(title="Fridge Recipe API", version="1.4.0")
+app = FastAPI(title="Fridge Recipe API", version="1.5.0")
 
 
 @app.exception_handler(AIDown)
@@ -121,6 +121,17 @@ class PasswordRequest(BaseModel):
 
 class StatusRequest(BaseModel):
     disabled: bool
+
+
+class UserBackup(BaseModel):
+    """백업 파일 속 회원 한 명. password는 비밀번호가 아니라 해시"""
+    username: str = Field(pattern=r"^[a-z0-9_]{4,20}$")
+    password: str = Field(pattern=r"^[0-9a-f]{32}\$[0-9a-f]{128}$")
+    created_at: str = Field(max_length=20)
+    disabled: bool
+
+
+user_backups = TypeAdapter(Annotated[list[UserBackup], Field(min_length=1, max_length=MAX_USERS)])
 
 
 class RecommendRequest(BaseModel):
@@ -489,6 +500,28 @@ def list_users(x_admin_token: str = Header(default="")):
     check_admin(x_admin_token)
     users = accounts.list()
     return {"count": len(users), "users": users}
+
+
+@app.get("/api/users/export")
+def export_users(x_admin_token: str = Header(default="")):
+    """백업용. 비밀번호 해시가 들어 있으므로 화면이나 로그에 내보내지 않음"""
+    check_admin(x_admin_token)
+    users = accounts.export()
+    log.info("회원 내보내기 %d명", len(users))
+    return {"count": len(users), "users": users}
+
+
+@app.post("/api/users/restore")
+def restore_users(items: Any = Body(), x_admin_token: str = Header(default="")):
+    check_admin(x_admin_token)
+    try:
+        users = user_backups.validate_python(items)
+    except ValidationError:
+        # FastAPI의 기본 오류는 보낸 값(해시)을 그대로 돌려주므로, 여기서 직접 확인하고 값은 알리지 않음
+        raise HTTPException(status_code=422, detail="회원 백업 형식이 올바르지 않습니다.") from None
+    saved = accounts.restore([u.model_dump() for u in users])
+    log.info("회원 되살리기 %d명", saved)
+    return {"saved": saved}
 
 
 @app.post("/api/users/{username}/status")

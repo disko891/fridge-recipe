@@ -153,9 +153,68 @@ def test_admin_delete(api):
 
 @pytest.mark.parametrize("method,path,body", [
     ("GET", "/api/users", None), ("POST", "/api/users/minsu_1/status", {"disabled": True}),
+    ("GET", "/api/users/export", None), ("POST", "/api/users/restore", []),
     ("POST", "/api/users/minsu_1/reset-password", None), ("DELETE", "/api/users/minsu_1", None)])
 def test_admin_token_required(api, method, path, body):
     signup(api)
     user = token(api)
     assert api.request(method, path, json=body, headers=user).status_code == 401
     assert login(api).status_code == 200
+
+
+def export(api):
+    return api.get("/api/users/export", headers=ADMIN).json()["users"]
+
+
+def restore(api, users):
+    return api.post("/api/users/restore", json=users, headers=ADMIN)
+
+
+def test_export_and_restore(api):
+    signup(api)
+    user = token(api)
+    saved = export(api)
+    assert set(saved[0]) == {"username", "password", "created_at", "disabled"}  # 세션은 없음
+    assert "password-1" not in str(saved)
+    signup(api, username="later")
+    api.delete("/api/users/minsu_1", headers=ADMIN)
+    assert restore(api, saved).json() == {"saved": 1}
+    assert login(api).status_code == 200 and me(api, user) == 401
+    assert login(api, username="later").status_code == 200  # 백업에 없는 회원은 그대로
+
+
+def test_restore_closes_logins_and_lock(api):
+    signup(api)
+    user, saved = token(api), export(api)
+    for _ in range(rules.MAX_FAILS):
+        login(api, password="wrong")
+    restore(api, saved)
+    assert me(api, user) == 401 and main.accounts.sessions().count() == 0
+    assert login(api).status_code == 200
+
+
+def test_restore_keeps_suspension(api):
+    signup(api)
+    api.post("/api/users/minsu_1/status", json={"disabled": True}, headers=ADMIN)
+    saved = export(api)
+    api.delete("/api/users/minsu_1", headers=ADMIN)
+    restore(api, saved)
+    assert login(api).status_code == 403
+
+
+def test_restore_full_backup(api):
+    signup(api)
+    one = export(api)[0]
+    many = [{**one, "username": f"user_{i}"} for i in range(rules.MAX_USERS)]
+    assert restore(api, many).json()["saved"] == rules.MAX_USERS
+    assert len(export(api)) == rules.MAX_USERS + 1
+
+
+def test_bad_restore_hides_values(api, caplog):
+    signup(api)
+    good = export(api)[0]
+    for bad in ([], {"a": good["password"]}, [good, {**good, "password": "plain-secret"}], [{**good, "username": "X"}]):
+        r = restore(api, bad)
+        assert r.status_code == 422
+        assert good["password"] not in r.text + caplog.text and "plain-secret" not in r.text + caplog.text
+    assert login(api).status_code == 200  # 하나라도 틀리면 아무것도 바꾸지 않음

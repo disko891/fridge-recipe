@@ -1,5 +1,5 @@
 # AI 예비 연결, 백업, 제안 확인 규칙 시험: python3 -m pytest tests -q
-import importlib, json, os, sys, threading
+import importlib, json, os, runpy, sys, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "recipe-api"))
@@ -62,23 +62,42 @@ def test_first_alive():
 
 
 # ── 백업과 되살리기 ──
+users = {}  # 가짜 회원 DB. "broken"이 들어 있으면 회원 API가 실패함
+
+
+def run(monkeypatch, *args):
+    """python backup.py를 직접 실행한 것과 같음"""
+    monkeypatch.setattr(sys, "argv", ["backup.py", *args])
+    runpy.run_module("backup", run_name="__main__")
+
+
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    """가짜 레시피 API"""
+    """가짜 레시피 API와 회원 API"""
     db = {"r001": {"id": "r001", "name": "김치볶음밥"}}
+    users.clear()
+    users["minsu"] = {"username": "minsu", "password": "비밀해시"}
 
     class Api(BaseHTTPRequestHandler):
         def do_GET(self):
-            self.answer({"recipes": list(db.values())})
+            if self.path == "/api/users/export":
+                self.answer({"users": list(users.values())}, 401 if "broken" in users else 200)
+            else:
+                self.answer({"recipes": list(db.values())})
 
         def do_POST(self):
             items = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            db.update({i["id"]: i for i in items})
+            if self.path == "/api/users/restore":
+                if "broken" in users:
+                    return self.answer({"detail": items}, 422)
+                users.update({i["username"]: i for i in items})
+            else:
+                db.update({i["id"]: i for i in items})
             self.answer({"saved": len(items)})
 
-        def answer(self, body):
+        def answer(self, body, status=200):
             ok = self.headers["X-Admin-Token"] == "t"
-            self.send_response(200 if ok else 401)
+            self.send_response(status if ok else 401)
             self.end_headers()
             self.wfile.write(json.dumps(body).encode())
 
@@ -126,6 +145,72 @@ def test_wrong_token(store):
     with pytest.raises(SystemExit):
         backup.backup()
     assert not list(folder.iterdir())
+
+
+def test_run_saves_both_owner_only(store, monkeypatch, capsys):
+    _, _, folder = store
+    run(monkeypatch)
+    saved = sorted(folder.iterdir())
+    assert [p.name.split("-")[0] for p in saved] == ["recipes", "users"]
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in saved)
+    assert "비밀해시" not in "".join(capsys.readouterr())
+
+
+def test_no_users_is_skipped(store, monkeypatch):
+    _, _, folder = store
+    users.clear()
+    run(monkeypatch)
+    assert [p.name.split("-")[0] for p in folder.iterdir()] == ["recipes"]
+
+
+def test_users_failure_keeps_recipe_backup(store, monkeypatch, capsys):
+    _, _, folder = store
+    users["broken"] = {}
+    with pytest.raises(SystemExit) as error:
+        run(monkeypatch)
+    assert error.value.code  # Job이 실패로 표시됨
+    assert [p.name.split("-")[0] for p in folder.iterdir()] == ["recipes"]
+
+
+def test_kinds_are_kept_separately(store, monkeypatch):
+    _, _, folder = store
+    for day in ("20260101", "20260102", "20260103"):
+        for kind in ("recipes", "users"):
+            (folder / f"{kind}-{day}-120000.json").write_text("[]")
+    run(monkeypatch)
+    for kind in ("recipes", "users"):
+        names = sorted(p.name for p in folder.glob(f"{kind}-*"))
+        assert len(names) == 2 and names[0] == f"{kind}-20260103-120000.json"
+
+
+def test_restore_only_what_is_asked(store, monkeypatch):
+    db, _, _ = store
+    run(monkeypatch)
+    db.clear()
+    users.clear()
+    run(monkeypatch, "restore")
+    assert db and not users
+    db.clear()
+    run(monkeypatch, "restore-users")
+    assert users["minsu"]["password"] == "비밀해시" and not db
+
+
+def test_wrong_kind_of_file_is_refused(store, monkeypatch):
+    db, _, folder = store
+    run(monkeypatch)
+    names = {p.name.split("-")[0]: p.name for p in folder.iterdir()}
+    for args in (("restore", names["users"]), ("restore-users", names["recipes"])):
+        with pytest.raises(SystemExit, match="실패"):
+            run(monkeypatch, *args)
+
+
+def test_restore_error_hides_hash(store, monkeypatch, capsys):
+    run(monkeypatch)
+    users["broken"] = {}
+    with pytest.raises(SystemExit) as error:
+        run(monkeypatch, "restore-users")
+    assert "422" in str(error.value.code)
+    assert "비밀해시" not in str(error.value.code) + "".join(capsys.readouterr())
 
 
 # ── 사용자 제안 ──

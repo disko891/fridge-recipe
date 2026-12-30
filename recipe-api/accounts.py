@@ -135,6 +135,21 @@ class Accounts:
         return [{"username": u["username"], "created_at": u["created_at"], "disabled": u["disabled"],
                  "locked": u["locked_until"] > time.time()} for u in sorted(users, key=lambda u: u["username"])]
 
+    def export(self):
+        """백업용. 비밀번호는 해시 그대로이고, 로그인 세션과 stamp는 넣지 않음"""
+        users = self.users().get(include=["metadatas"])["metadatas"]
+        return [{k: u[k] for k in ("username", "password", "created_at", "disabled")}
+                for u in sorted(users, key=lambda u: u["username"])]
+
+    def restore(self, users):
+        """백업한 때의 상태로 되돌림. stamp를 새로 만들어 예전 로그인은 모두 무효가 됨. 백업에 없는 회원은 그대로 둠"""
+        data = list({u["username"]: u for u in users}.values())
+        names = [u["username"] for u in data]
+        self.users().upsert(ids=names, embeddings=[[1.0]] * len(data), metadatas=[
+            {**u, "stamp": secrets.token_hex(8), "fails": 0, "locked_until": 0.0} for u in data])
+        self.sessions().delete(where={"username": {"$in": names}})
+        return len(data)
+
     def set_disabled(self, username, disabled):
         self.need(username)
         self.change(username, disabled=disabled, stamp=secrets.token_hex(8))
