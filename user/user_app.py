@@ -22,6 +22,14 @@ def ingredient_names():
     return data["ingredients"], data["groups"]
 
 
+RESULT_KEYS = ("result", "question", "auto", "ai", "ai_names")  # 화면에 남는 추천 결과. auto는 자동으로 뺀 재료
+
+
+def clear_results():
+    for key in RESULT_KEYS:
+        st.session_state.pop(key, None)
+
+
 def recommend(body):
     with st.spinner("레시피를 고르는 중입니다..."):
         try:
@@ -70,8 +78,14 @@ def ai_section(body, shown):
                "다시 누르면 다른 요리를 제안합니다.")
     old = st.session_state.get("ai")
     if st.button("AI에게 물어보기", icon=":material/smart_toy:"):
+        saved = load_cannot_eat()
+        if set(saved) != set(st.session_state["auto"]):
+            # 추천받은 뒤에 로그인했거나 다른 곳에서 재료를 바꿈. 위의 추천에 못 먹는 재료가 있을 수 있어 지움
+            clear_results()
+            st.session_state["warning"] = "저장한 못 먹는 재료가 추천받을 때와 다릅니다. 추천을 다시 받아 주세요."
+            st.rerun()
         seen = st.session_state.setdefault("ai_names", [])
-        new = suggest(body, shown + seen)
+        new = suggest(add_exclude(body, saved), shown + seen)
         if new:
             st.session_state["ai"] = old = new
             seen.append(new["recipe"]["name"])
@@ -87,8 +101,8 @@ def ai_section(body, shown):
             st.markdown(f"#### {recipe['name']}")
             st.write(recipe["desc"])
             ingredients_line(recipe)
-            if old["exclude"]:
-                st.caption("뺀 재료: " + ", ".join(old["exclude"]))
+            for line in excluded_lines(old["exclude"]):
+                st.caption(line)
         with right:
             st.metric("AI가 예상한 시간", f"{recipe['minutes']}분")
             st.markdown("**만드는 법**")
@@ -172,7 +186,8 @@ def auth_error(r):
 
 def forget_user():
     """로그인 정보와 화면에 남은 결과를 지움. 같은 컴퓨터를 쓰는 다음 사람에게 보이지 않게 함"""
-    for key in ("token", "username", "result", "question", "ai", "ai_names"):
+    clear_results()
+    for key in ("token", "username"):
         st.session_state.pop(key, None)
 
 
@@ -214,6 +229,7 @@ def signup_dialog():
         again = st.text_input("비밀번호 확인", type="password", max_chars=64, autocomplete="new-password")
         go = st.form_submit_button("가입하기", type="primary", width="stretch")
     st.caption("아이디에 이름이나 전화번호 같은 개인정보를 쓰지 마세요.")
+    st.caption("연결이 암호화되지 않으니 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.")
     if not go:
         return
     username = username.strip().lower()
@@ -252,12 +268,63 @@ def password_dialog():
             auth_error(r)
 
 
-def account_section():
+def load_cannot_eat():
+    """저장한 못 먹는 재료. 불러오지 못하면 빼지 않은 채로 추천하지 않도록 여기서 멈춤"""
+    if "token" not in st.session_state:
+        return []
+    r = auth("GET", "cannot-eat")
+    if r is not None and r.status_code == 401:
+        forget_user()
+        st.session_state["warning"] = LOGIN_LOST
+        st.rerun()
+    if r is None or r.status_code != 200:
+        st.error("저장한 못 먹는 재료를 불러오지 못해 멈췄습니다. 그 재료가 든 요리가 나올 수 있기 때문입니다. "
+                 "잠시 후 다시 시도하세요.")
+        st.stop()
+    return r.json()["items"]
+
+
+def add_exclude(body, saved):
+    return {**body, "exclude": list(dict.fromkeys(body["exclude"] + saved))}
+
+
+def excluded_lines(exclude):
+    auto = st.session_state["auto"]
+    other = [x for x in exclude if x not in auto]
+    return (["뺀 재료: " + ", ".join(other)] if other else []) + (["자동으로 뺀 재료: " + ", ".join(auto)] if auto else [])
+
+
+@st.dialog("못 먹는 재료")
+def cannot_eat_dialog(options, saved):
+    st.caption("저장하면 추천받을 때와 AI에게 물어볼 때 자동으로 뺍니다. 관리자 회원 목록에는 보이지 않습니다.")
+    with st.form("cannot_eat", border=False):
+        # 레시피가 지워져 목록에서 빠진 재료도 저장돼 있으면 계속 보여 줌
+        items = st.multiselect("못 먹는 재료 (20개까지)", list(dict.fromkeys(options + saved)), saved,
+                               max_selections=20, placeholder="골라 주세요")
+        go = st.form_submit_button("저장", type="primary", width="stretch")
+    st.caption("목록에 없는 재료는 추천받을 때 문장에 \"땅콩 빼고\"처럼 적어 주세요.")
+    if not go:
+        return
+    r = auth("PUT", "cannot-eat", {"items": items})
+    if r is not None and r.status_code == 200:
+        clear_results()
+        st.session_state["notice"] = "못 먹는 재료를 저장했습니다."
+        st.rerun()
+    auth_error(r)
+
+
+LOGIN_LOST = "로그인이 풀려 못 먹는 재료를 자동으로 뺄 수 없습니다. 다시 로그인한 뒤 추천받으세요."
+
+
+def account_section(options):
+    """로그인 칸. 이번에 로그인이 풀렸으면 True를 돌려줌"""
+    lost = False
     if "token" in st.session_state:
         # 관리자가 정지하거나 삭제했으면 바로 로그아웃함. 연결 오류일 때는 그대로 둠
         r = auth("GET", "me")
         if r is not None and r.status_code == 401:
             forget_user()
+            lost = True
             st.warning("로그인이 풀렸습니다. 다시 로그인해 주세요.")
     if "notice" in st.session_state:
         st.success(st.session_state.pop("notice"))
@@ -270,11 +337,15 @@ def account_section():
             st.rerun()
         if right.button("비밀번호 변경", width="stretch"):
             password_dialog()
+        if st.button("못 먹는 재료", icon=":material/no_food:", width="stretch"):
+            cannot_eat_dialog(options, load_cannot_eat())
     else:
         if left.button("로그인", width="stretch"):
             login_dialog()
         if right.button("회원가입", width="stretch"):
             signup_dialog()
+        st.caption("로그인하지 않으면 저장한 못 먹는 재료가 자동으로 빠지지 않습니다. 새로 고침하면 다시 로그인해 주세요.")
+    return lost
 
 
 # ── 왼쪽: 입력 ─────────────────────────────────────
@@ -285,7 +356,7 @@ except requests.RequestException:
 
 with st.sidebar:
     st.header("냉장고 레시피")
-    account_section()
+    login_lost = account_section(groups + names)
     st.divider()
     with st.form("ask", border=False):
         message = st.text_area("무엇이 있고, 어떤 게 먹고 싶으세요?", placeholder="예: 계란이랑 김치 있어, 매콤한 거", max_chars=300, height=100)
@@ -298,14 +369,19 @@ with st.sidebar:
         propose()
 
 # ── 오른쪽: 결과 ───────────────────────────────────
+if "warning" in st.session_state:
+    st.warning(st.session_state.pop("warning"))
 if go:
-    for key in ("result", "question", "ai", "ai_names"):
-        st.session_state.pop(key, None)
+    clear_results()
+    if login_lost:  # 로그인하지 않은 추천으로 넘어가면 못 먹는 재료가 나올 수 있으므로 멈춤
+        st.error(LOGIN_LOST)
+        st.stop()
     if not message.strip() and not have:
         st.warning("문장을 적거나 있는 재료를 골라 주세요.")
         st.stop()
     st.session_state["question"] = {"message": message.strip() or ", ".join(have) + " 있어", "have": have, "exclude": exclude}
-    st.session_state["result"] = recommend(st.session_state["question"])
+    st.session_state["auto"] = load_cannot_eat()
+    st.session_state["result"] = recommend(add_exclude(st.session_state["question"], st.session_state["auto"]))
 
 data = st.session_state.get("result")
 if not data:
@@ -317,8 +393,7 @@ if not data:
 understood = []
 if data["have"]:
     understood.append("있는 재료: " + ", ".join(data["have"]))
-if data["exclude"]:
-    understood.append("뺀 재료: " + ", ".join(data["exclude"]))
+understood += excluded_lines(data["exclude"])
 if data["not_spicy"]:
     understood.append("맵지 않은 요리만")
 if understood:

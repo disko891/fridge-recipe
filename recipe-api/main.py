@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from ingredients import GROUPS, ALIASES, WIDE, parse, parse_unknown, expand_exclude, contains, violations, hidden, check_proposal
 from failover import AIDown, Failover, first_alive
-from accounts import MAX_USERS, AccountError, Accounts
+from accounts import MAX_USERS, AccountError, Accounts, cannot_eat
 
 # 로그 형식: 시간, 수준, 내용 (kubectl logs로 확인)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -35,7 +35,7 @@ MAX_PROPOSALS = 100  # 승인 대기 제안의 최대 개수. 장난으로 DB가
 AI_URLS = [("main", OLLAMA_URL)] + ([("backup", OLLAMA_URL_BACKUP)] if OLLAMA_URL_BACKUP else [])
 ai = Failover([(name, ollama.Client(host=url, timeout=httpx.Timeout(60, connect=3))) for name, url in AI_URLS])
 health_ai = [(name, ollama.Client(host=url, timeout=2)) for name, url in AI_URLS]  # 상태 확인용: 2초 안에 응답 없으면 실패
-app = FastAPI(title="Fridge Recipe API", version="1.5.0")
+app = FastAPI(title="Fridge Recipe API", version="1.6.0")
 
 
 @app.exception_handler(AIDown)
@@ -123,12 +123,22 @@ class StatusRequest(BaseModel):
     disabled: bool
 
 
+Foods = Annotated[list[Word], Field(max_length=20)]
+
+
+class CannotEatRequest(BaseModel):
+    """회원이 저장하는 못 먹는 재료"""
+    model_config = {"str_strip_whitespace": True}
+    items: Foods
+
+
 class UserBackup(BaseModel):
     """백업 파일 속 회원 한 명. password는 비밀번호가 아니라 해시"""
     username: str = Field(pattern=r"^[a-z0-9_]{4,20}$")
     password: str = Field(pattern=r"^[0-9a-f]{32}\$[0-9a-f]{128}$")
     created_at: str = Field(max_length=20)
     disabled: bool
+    cannot_eat: Foods | None = None  # 이 칸이 없던 때의 백업이면 None
 
 
 user_backups = TypeAdapter(Annotated[list[UserBackup], Field(min_length=1, max_length=MAX_USERS)])
@@ -352,11 +362,12 @@ def suggest(req: SuggestRequest):
         except AIDown:
             raise  # AI 서버가 모두 멈췄으면 다시 시켜도 소용없음
         except Exception as e:
-            log.warning("suggest %d번째 시도 실패: %s", attempt, e)
+            log.warning("suggest %d번째 시도 실패: %s", attempt, type(e).__name__)  # 내용에는 재료가 섞일 수 있어 종류만 남김
             continue
         bad = violations(s, exclude, not_spicy)
         if bad:
-            log.warning("suggest %d번째 시도 버림: 뺄 재료 %s", attempt, bad)
+            # 못 먹는 재료는 건강과 관련된 정보라 이름 대신 개수만 남김
+            log.warning("suggest %d번째 시도 버림: 뺄 재료 %d개", attempt, len(bad))
             warning = f"방금 답에 {', '.join(bad)}이(가) 들어 있어 버렸습니다. 완전히 다른 요리를 제안하세요."
             continue
         if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", json.dumps(s, ensure_ascii=False)):
@@ -424,6 +435,17 @@ def me(x_user_token: str = Header(default="")):
 @app.post("/api/auth/password")
 def change_password(req: PasswordRequest, x_user_token: str = Header(default="")):
     return {"token": accounts.change_password(x_user_token, req.old, req.new)}
+
+
+@app.get("/api/auth/cannot-eat")
+def get_cannot_eat(x_user_token: str = Header(default="")):
+    """본인의 못 먹는 재료. 토큰의 주인 것만 다루므로 아이디를 받지 않음"""
+    return {"items": cannot_eat(accounts.current(x_user_token))}
+
+
+@app.put("/api/auth/cannot-eat")
+def save_cannot_eat(req: CannotEatRequest, x_user_token: str = Header(default="")):
+    return {"items": accounts.set_cannot_eat(x_user_token, req.items)}
 
 
 # ── 관리자 기능 (X-Admin-Token 헤더 필요) ─────────────

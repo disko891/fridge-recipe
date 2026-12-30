@@ -9,7 +9,7 @@ services:
 
   recipe-api:
     build: ./recipe-api
-    image: ${DOCKERHUB_ID}/recipe-api:1.5.0
+    image: ${DOCKERHUB_ID}/recipe-api:1.6.0
     ports:
     - "8000:8000"
     environment:
@@ -28,7 +28,7 @@ services:
 
   user-app:
     build: ./user
-    image: ${DOCKERHUB_ID}/user-app:1.5.0
+    image: ${DOCKERHUB_ID}/user-app:1.6.0
     ports:
     - "8501:8501"
     environment:

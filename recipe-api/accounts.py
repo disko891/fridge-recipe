@@ -1,6 +1,6 @@
 # 회원 계정과 로그인 (Python 기본 도구와 ChromaDB만 씀)
 # 비밀번호와 로그인 토큰은 원문을 저장하지 않고, 되돌릴 수 없는 해시만 저장함
-import hashlib, hmac, secrets, threading, time
+import hashlib, hmac, json, secrets, threading, time
 from datetime import datetime, timedelta, timezone
 
 MAX_USERS = 1000  # 회원 수 제한. 장난 가입으로 DB가 가득 차지 않게 함
@@ -32,6 +32,12 @@ def token_id(token):
 
 
 NO_USER = hash_password(secrets.token_hex(16))  # 없는 아이디도 같은 시간이 걸리게 해, 응답 시간으로 가입 여부를 알 수 없게 함
+
+
+def cannot_eat(user):
+    """못 먹는 재료. 이 칸이 생기기 전에 가입한 회원은 빈 목록.
+    건강과 관련된 정보라 본인과 백업에만 주고, 관리자 회원 목록과 로그에는 넣지 않음"""
+    return json.loads(user.get("cannot_eat", "[]"))
 
 
 class Accounts:
@@ -129,6 +135,11 @@ class Accounts:
         self.set_password(username, new)
         return self.open_session(self.need(username))
 
+    def set_cannot_eat(self, token, items):
+        items = list(dict.fromkeys(items))
+        self.change(self.current(token)["username"], cannot_eat=json.dumps(items, ensure_ascii=False))
+        return items
+
     # ── 관리자용 ──
     def list(self):
         users = self.users().get(include=["metadatas"])["metadatas"]
@@ -138,15 +149,18 @@ class Accounts:
     def export(self):
         """백업용. 비밀번호는 해시 그대로이고, 로그인 세션과 stamp는 넣지 않음"""
         users = self.users().get(include=["metadatas"])["metadatas"]
-        return [{k: u[k] for k in ("username", "password", "created_at", "disabled")}
+        return [{**{k: u[k] for k in ("username", "password", "created_at", "disabled")}, "cannot_eat": cannot_eat(u)}
                 for u in sorted(users, key=lambda u: u["username"])]
 
     def restore(self, users):
-        """백업한 때의 상태로 되돌림. stamp를 새로 만들어 예전 로그인은 모두 무효가 됨. 백업에 없는 회원은 그대로 둠"""
+        """백업한 때의 상태로 되돌림. stamp를 새로 만들어 예전 로그인은 모두 무효가 됨. 백업에 없는 회원은 그대로 둠.
+        못 먹는 재료가 없던 때의 백업이면, 지금 저장된 재료를 지우지 않고 그대로 둠"""
         data = list({u["username"]: u for u in users}.values())
         names = [u["username"] for u in data]
+        now = {u["username"]: cannot_eat(u) for u in self.users().get(ids=names, include=["metadatas"])["metadatas"]}
+        foods = [now.get(u["username"], []) if u.get("cannot_eat") is None else u["cannot_eat"] for u in data]
         self.users().upsert(ids=names, embeddings=[[1.0]] * len(data), metadatas=[
-            {**u, "stamp": secrets.token_hex(8), "fails": 0, "locked_until": 0.0} for u in data])
+            {**u, "cannot_eat": json.dumps(food, ensure_ascii=False), "stamp": secrets.token_hex(8), "fails": 0, "locked_until": 0.0} for u, food in zip(data, foods)])
         self.sessions().delete(where={"username": {"$in": names}})
         return len(data)
 

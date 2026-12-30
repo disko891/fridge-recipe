@@ -174,7 +174,7 @@ def test_export_and_restore(api):
     signup(api)
     user = token(api)
     saved = export(api)
-    assert set(saved[0]) == {"username", "password", "created_at", "disabled"}  # 세션은 없음
+    assert set(saved[0]) == {"username", "password", "created_at", "disabled", "cannot_eat"}  # 세션은 없음
     assert "password-1" not in str(saved)
     signup(api, username="later")
     api.delete("/api/users/minsu_1", headers=ADMIN)
@@ -218,3 +218,79 @@ def test_bad_restore_hides_values(api, caplog):
         assert r.status_code == 422
         assert good["password"] not in r.text + caplog.text and "plain-secret" not in r.text + caplog.text
     assert login(api).status_code == 200  # 하나라도 틀리면 아무것도 바꾸지 않음
+
+
+# ── 못 먹는 재료 ──
+def foods(api, headers):
+    return api.get("/api/auth/cannot-eat", headers=headers)
+
+
+def save_foods(api, headers, items):
+    return api.put("/api/auth/cannot-eat", json={"items": items}, headers=headers)
+
+
+def test_cannot_eat_is_only_mine(api):
+    signup(api)
+    signup(api, username="other")
+    mine, other = token(api), token(api, username="other")
+    assert foods(api, mine).json() == {"items": []}  # 이 정보가 없는 회원
+    assert save_foods(api, mine, ["새우", " 우유 ", "새우"]).json() == {"items": ["새우", "우유"]}
+    assert foods(api, mine).json()["items"] == ["새우", "우유"] and foods(api, other).json()["items"] == []
+    assert login(api).status_code == 200  # 다른 회원 정보는 그대로
+    assert save_foods(api, mine, []).json() == {"items": []}
+
+
+def test_cannot_eat_needs_login(api):
+    signup(api)
+    user = token(api)
+    api.post("/api/auth/logout", headers=user)
+    for headers in ({}, user, ADMIN):
+        assert foods(api, headers).status_code == save_foods(api, headers, ["새우"]).status_code == 401
+
+
+def test_cannot_eat_limits(api):
+    signup(api)
+    user = token(api)
+    assert save_foods(api, user, [f"{i:030}" for i in range(20)]).status_code == 200
+    for bad in ([str(i) for i in range(21)], ["가" * 31], [""], ["  "]):
+        assert save_foods(api, user, bad).status_code == 422
+    assert len(foods(api, user).json()["items"]) == 20
+
+
+def test_cannot_eat_in_backup_but_not_in_list_or_log(api, caplog):
+    caplog.set_level("INFO")
+    signup(api)
+    save_foods(api, token(api), ["새우"])
+    assert "새우" not in api.get("/api/users", headers=ADMIN).text
+    saved = export(api)
+    assert saved[0]["cannot_eat"] == ["새우"]
+    api.delete("/api/users/minsu_1", headers=ADMIN)
+    restore(api, saved)
+    assert foods(api, token(api)).json()["items"] == ["새우"]
+    assert "새우" not in caplog.text
+
+
+def test_restore_backup_without_cannot_eat(api):
+    signup(api)
+    save_foods(api, token(api), ["새우"])
+    old = [{k: v for k, v in export(api)[0].items() if k != "cannot_eat"}]
+    assert restore(api, old).status_code == 200
+    assert foods(api, token(api)).json()["items"] == ["새우"]  # 지금 있는 회원의 것은 지우지 않음
+    api.delete("/api/users/minsu_1", headers=ADMIN)
+    restore(api, old)
+    assert foods(api, token(api)).json()["items"] == []
+
+
+def test_suggest_log_hides_ingredients(api, monkeypatch, caplog):
+    dish = {"name": "새우볶음", "desc": "볶음", "ingredients": ["새우"], "seasonings": [], "minutes": 10, "steps": ["볶는다"] * 3}
+    answers = iter([dish, ValueError("새우")])
+
+    def fake(*args):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(main, "write_suggestion", fake)
+    assert api.post("/api/suggest", json={"message": "볶음", "exclude": ["새우"]}).status_code == 502
+    assert "버림" in caplog.text and "실패" in caplog.text and "새우" not in caplog.text
