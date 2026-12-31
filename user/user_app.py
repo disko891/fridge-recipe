@@ -346,12 +346,14 @@ with ask.container(key="ask_panel"):
         have = st.multiselect("있는 재료 (선택)", names, placeholder="골라 주세요")
         exclude = st.multiselect("뺄 재료 (선택)", groups + names, placeholder="골라 주세요")
         go = st.form_submit_button("추천받기", type="primary", width="stretch")
+        go_simple = st.form_submit_button("자취 요리만 추천받기", width="stretch")
+        st.caption("자취 요리는 20분 이하, 주재료 4개 이하이고 오븐 없이 만드는 요리입니다.")
     st.caption("알레르기가 있으면 제품 성분표를 직접 확인하세요. 레시피에 적지 않은 성분은 거를 수 없습니다.")
 
 with result.container(key="result_panel"):
     if "warning" in st.session_state:
         st.warning(st.session_state.pop("warning"))
-    if go:
+    if go or go_simple:
         clear_results()
         if login_lost:  # 로그인하지 않은 추천으로 넘어가면 못 먹는 재료가 나올 수 있으므로 멈춤
             st.error(LOGIN_LOST)
@@ -359,14 +361,14 @@ with result.container(key="result_panel"):
         if not message.strip() and not have:
             st.warning("문장을 적거나 있는 재료를 골라 주세요.")
             st.stop()
-        st.session_state["question"] = {"message": message.strip() or ", ".join(have) + " 있어", "have": have, "exclude": exclude}
+        st.session_state["question"] = {"message": message.strip() or ", ".join(have) + " 있어", "have": have, "exclude": exclude, "simple": go_simple}
         st.session_state["auto"] = load_cannot_eat()
         st.session_state["result"] = recommend(add_exclude(st.session_state["question"], st.session_state["auto"]))
     data = st.session_state.get("result")
     if not data:
         st.html(note())
         st.stop()
-    understood = []
+    understood = ["자취 요리만"] if data.get("simple") else []
     if data["have"]:
         understood.append("있는 재료: " + ", ".join(data["have"]))
     understood += excluded_lines(data["exclude"])
@@ -375,7 +377,10 @@ with result.container(key="result_panel"):
     if understood:
         st.caption(" / ".join(understood))
     if not data["recipes"]:
-        st.warning("조건에 맞는 레시피가 없습니다. 뺄 재료를 줄이거나 아래에서 AI에게 물어보세요.")
+        if data.get("simple"):
+            st.warning("조건에 맞는 자취 요리가 없습니다. '추천받기'를 누르면 모든 레시피에서 찾습니다.")
+        else:
+            st.warning("조건에 맞는 레시피가 없습니다. 뺄 재료를 줄이거나 아래에서 AI에게 물어보세요.")
         ai_section(st.session_state["question"], [])
         st.stop()
     best, others = data["recipes"][0], data["recipes"][1:]

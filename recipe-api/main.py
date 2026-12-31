@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Annotated, Any
 import chromadb
+import numpy as np
 import httpx
 import ollama
 from fastapi import Body, FastAPI, Header, HTTPException
@@ -30,6 +31,8 @@ N_RESULTS = int(os.environ.get("N_RESULTS", "3"))
 INGREDIENT_WEIGHT = float(os.environ.get("INGREDIENT_WEIGHT", "0.3"))
 ADMIN_API_TOKEN = os.environ.get("ADMIN_API_TOKEN", "")
 NO_SOURCE = "출처 미기록"  # 출처 칸이 없던 때에 저장한 레시피에 붙임
+SIMPLE_TAG = "자취생"  # 자취 요리(20분 이하, 주재료 4개 이하, 오븐 없이)의 특징에 적는 말
+SIMPLE_MINUTES, SIMPLE_INGREDIENTS = 20, 4
 MAX_PROPOSALS = 100  # 승인 대기 제안의 최대 개수. 장난으로 DB가 가득 차지 않게 함
 
 # AI 서버 목록: 앞의 것을 먼저 쓰고, 실패하면 다음 것을 씀
@@ -151,6 +154,7 @@ class RecommendRequest(BaseModel):
     message: str = Field(min_length=1, max_length=300)
     have: list[str] = []
     exclude: list[str] = []
+    simple: bool = False  # True면 자취 요리만
 
 
 class SuggestRequest(RecommendRequest):
@@ -185,6 +189,13 @@ def load_all(collection):
     return [read_recipe(m) for m in collection.get(include=["metadatas"])["metadatas"]]
 
 
+def distances(vectors, question):
+    """저장된 레시피 벡터마다 질문 벡터와의 코사인 거리. 0에 가까울수록 뜻이 가까움"""
+    vectors, question = np.asarray(vectors, dtype=float), np.asarray(question, dtype=float)
+    size = np.linalg.norm(vectors, axis=1) * np.linalg.norm(question)
+    return (1 - vectors @ question / np.maximum(size, 1e-12)).tolist()
+
+
 def default_reason(r):
     if r["have"]:
         return (f"가지고 있는 재료({', '.join(r['have'])})를 쓸 수 있"
@@ -216,13 +227,16 @@ def write_reasons(message, recipes):
     return [x.strip().removeprefix(f"{r['name']}:").strip() for x, r in zip(reasons, recipes)]
 
 
-def write_suggestion(message, have, exclude, not_spicy, avoid, seasoning_names, warning=""):
+def write_suggestion(message, have, exclude, not_spicy, avoid, seasoning_names, warning="", simple=False):
     """LLM이 자기 지식으로 요리 하나를 씀. 저장된 레시피를 보지 않음"""
     rules = [f"- 있는 재료: {', '.join(have) or '적지 않음'}. 있는 재료를 되도록 쓰세요."]
     if exclude:
         rules.append(f"- 절대 쓰면 안 되는 재료: {', '.join(exclude)}. 이 재료가 들어간 양념이나 가공식품도 쓰지 마세요.")
     if not_spicy:
         rules.append("- 맵지 않게: 고추, 고춧가루, 고추장을 쓰지 마세요.")
+    if simple:
+        rules.append(f"- 자취생이 해 먹는 간단한 요리: 주재료 {SIMPLE_INGREDIENTS}개 이하, {SIMPLE_MINUTES}분 이하, "
+                     "프라이팬이나 냄비만 쓰고 오븐은 쓰지 마세요.")
     if avoid:
         rules.append(f"- 이미 추천한 요리이니 피하세요: {', '.join(avoid)}")
     if warning:
@@ -294,38 +308,42 @@ def ai_status():
 def ingredients():
     recipes = load_all(get_collection())
     return {"ingredients": sorted({x for r in recipes for x in r["ingredients"]}),
-            "groups": sorted(GROUPS)}
+            "groups": sorted([*GROUPS, "콩"])}  # 콩은 두부, 간장, 고추장까지 함께 뺌
 
 
 @app.post("/api/recommend")
 def recommend(req: RecommendRequest):
     start = time.time()
     collection = get_collection()
-    total = collection.count()
-    if total == 0:
+    stored = collection.get(include=["metadatas", "embeddings"])
+    if not stored["ids"]:
         raise HTTPException(status_code=409, detail="등록된 레시피가 없습니다.")
 
     # 1) 문장에서 재료 조건 찾기 (규칙)
-    recipes = load_all(collection)
+    recipes = [read_recipe(m) for m in stored["metadatas"]]
     known = {x for r in recipes for x in r["ingredients"] + r["seasonings"]}
     have, exclude, not_spicy, search = parse(req.message, known)
-    exclude = list(dict.fromkeys(exclude + [ALIASES.get(x, x) for x in req.exclude]))
-    have = [x for x in dict.fromkeys(have + [ALIASES.get(x, x) for x in req.have]) if x not in exclude]
+    # "땅콩 빼고"의 땅콩이 "땅콩버터"처럼 재료 이름의 일부일 때도 거름
+    part = [x for x in parse_unknown(req.message, known) if any(contains(k, x) for k in known)]
+    exclude = list(dict.fromkeys(exclude + part + [ALIASES.get(x, x) for x in req.exclude]))
+    have = [x for x in dict.fromkeys(have + [ALIASES.get(x, x) for x in req.have]) if x not in exclude and (x in known or x in GROUPS)]
     blocked = expand_exclude(exclude)
 
     # 2) 뜻이 가까운 순서로 전체 레시피에 점수 매기기 (임베딩)
     emb = ai.run("embed", model=EMBED_MODEL, input=query_text(search), keep_alive="30m")
-    found = collection.query(query_embeddings=[emb["embeddings"][0]], n_results=total,
-                             include=["metadatas", "distances"])
+    # Chroma의 query는 빠르게 어림잡아 찾는 방식(HNSW)이라 전체를 달라고 해도 몇 개가 빠질 수 있음.
+    # 레시피는 많지 않으므로 저장된 벡터를 모두 가져와 직접 계산함. 그래서 하나도 빠지지 않음
+    found = sorted(zip(distances(stored["embeddings"], emb["embeddings"][0]), recipes), key=lambda x: x[0])
 
     # 3) 뺄 재료가 든 레시피는 무조건 제거, 있는 재료를 쓰는 레시피는 점수 추가 (규칙)
     results = []
-    for meta, distance in zip(found["metadatas"][0], found["distances"][0]):
-        r = read_recipe(meta)
+    for distance, r in found:
         everything = set(r["ingredients"]) | set(r["seasonings"])
         if everything & blocked:
             continue
         if not_spicy and {"매콤한", "얼큰한"} & set(r["tags"]):
+            continue
+        if req.simple and SIMPLE_TAG not in r["tags"]:
             continue
         if hidden(r, exclude, not_spicy):  # "칵테일새우", "전복"처럼 나중에 등록한 새 재료 이름도 거름
             continue
@@ -350,7 +368,7 @@ def recommend(req: RecommendRequest):
             r["reason"] = reason
     log.info("recommend 완료 결과=%d개 이유=%s 소요=%.2f초", len(results), reason_by, time.time() - start)
     return {"have": have, "exclude": exclude, "not_spicy": not_spicy,
-            "reason_by": reason_by, "recipes": results}
+            "simple": req.simple, "reason_by": reason_by, "recipes": results}
 
 
 @app.post("/api/suggest")
@@ -368,7 +386,7 @@ def suggest(req: SuggestRequest):
     warning = ""
     for attempt in (1, 2):
         try:
-            s = write_suggestion(req.message, have, exclude, not_spicy, req.avoid, seasoning_names, warning)
+            s = write_suggestion(req.message, have, exclude, not_spicy, req.avoid, seasoning_names, warning, req.simple)
         except AIDown:
             raise  # AI 서버가 모두 멈췄으면 다시 시켜도 소용없음
         except Exception as e:
@@ -384,6 +402,11 @@ def suggest(req: SuggestRequest):
             log.warning("suggest %d번째 시도 버림: 외국어가 섞임", attempt)
             warning = "일본어와 한자를 쓰지 말고 한글로만 쓰세요."
             continue
+        if req.simple and (s["minutes"] > SIMPLE_MINUTES or len(s["ingredients"]) > SIMPLE_INGREDIENTS
+                           or any("오븐" in x for x in s["steps"])):
+            log.warning("suggest %d번째 시도 버림: 자취 요리 기준에 맞지 않음", attempt)
+            warning = f"방금 답은 {SIMPLE_MINUTES}분이나 주재료 {SIMPLE_INGREDIENTS}개를 넘거나 오븐을 썼습니다. 더 간단한 요리를 제안하세요."
+            continue
         if s["name"].replace(" ", "") in {x.replace(" ", "") for x in req.avoid}:
             log.warning("suggest %d번째 시도 버림: 이미 나온 요리 %s", attempt, s["name"])
             warning = f"{s['name']}은(는) 이미 나왔습니다. 다른 요리를 제안하세요."
@@ -394,7 +417,7 @@ def suggest(req: SuggestRequest):
         # 출처는 AI에게 묻지 않고 코드가 적음. 물으면 없는 책이나 주소를 지어낼 수 있음
         s["source"] = f"AI({LLM_MODEL})가 생성, 참고한 외부 문서 없음"
         log.info("suggest 완료 시도=%d 소요=%.2f초", attempt, time.time() - start)
-        return {"have": have, "exclude": exclude, "not_spicy": not_spicy, "source": "ai", "recipe": s}
+        return {"have": have, "exclude": exclude, "not_spicy": not_spicy, "simple": req.simple, "source": "ai", "recipe": s}
     log.warning("suggest 실패 소요=%.2f초", time.time() - start)
     raise HTTPException(status_code=502, detail="AI가 조건에 맞는 요리를 만들지 못했습니다.")
 

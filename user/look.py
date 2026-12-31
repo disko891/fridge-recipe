@@ -42,19 +42,18 @@ def source(recipe):
 
 
 def big(recipe):
-    """가장 잘 맞는 요리. 사진이 없으면 초록 바탕에 요리 이름을 크게 씀"""
+    """가장 잘 맞는 요리. 사진이 없으면 사진 자리를 비워 두지 않고 요리 이름부터 바로 보여 줌"""
     pic = photo(recipe["name"])
-    title = f'<h2>{e(recipe["name"])}</h2>'
-    top = f'{pic}<div class="text">{title}' if pic else f'<div class="nopic">{title}</div><div class="text">'
-    return (f'<article class="best">{top}'
+    return (f'<article class="best{"" if pic else " nopic"}">{pic}<div class="text"><h2>{e(recipe["name"])}</h2>'
             f'<p class="why"><b>{time_text(recipe)}</b> {e(recipe["reason"])}</p>'
             f'<div class="two">{foods(recipe)}{steps(recipe)}</div>{source(recipe)}</div></article>')
 
 
 def small(recipe):
-    pic = photo(recipe["name"]) or f'<div class="nopic"><span>{e(recipe["name"])}</span></div>'
-    return (f'<article class="other">{pic}<h3>{e(recipe["name"])}</h3><p class="why"><b>{time_text(recipe)}</b> {e(recipe["reason"])}</p>'
-            f'{foods(recipe)}<details><summary>만드는 법</summary>{steps(recipe)}{source(recipe)}</details></article>')
+    # 사진이 없는 요리는 연한 바탕을 깔고 만드는 법을 펼쳐서, 옆 요리의 사진 높이만큼 글로 채움
+    pic = photo(recipe["name"])
+    return (f'<article class="other{"" if pic else " nopic"}">{pic}<h3>{e(recipe["name"])}</h3><p class="why"><b>{time_text(recipe)}</b> {e(recipe["reason"])}</p>'
+            f'{foods(recipe)}<details{"" if pic else " open"}><summary>만드는 법</summary>{steps(recipe)}{source(recipe)}</details></article>')
 
 
 def ai_card(recipe):
@@ -110,15 +109,18 @@ dl, dt, dd, dl > * {margin-left: 0 !important; padding-left: 0 !important;}
 dl {margin: 0;} dt {font-weight: 700; margin: 0;} dd {margin: 0 0 .8rem;} .need {color: #C2331B; font-weight: 700;}
 ol {margin: 0; padding-left: 1.4rem;} li {margin: 0 0 .6rem; padding-left: .3rem; font-size: 1.08rem;} li::marker {font-weight: 900; color: #1F5C3A;}
 .src {color: #5A544B; font-size: .85rem; margin: 1.2rem 0 0;}
-.best .nopic {background: #1F5C3A; min-height: 300px; display: flex; align-items: flex-end; padding: 2rem 3rem;}
-.best .nopic h2 {color: #fff;}
+/* 사진이 없는 요리: 연한 바탕을 깔고 글자를 키워서 왼쪽 입력 칸 높이만큼 채움 */
+.best.nopic {background: #E6EDE2;} .best.nopic .text {padding-top: 3.2rem;}
+@media (min-width: 641px) {
+  .best.nopic {min-height: 800px;} .best.nopic h2 {font-size: clamp(3rem, 6.4vw, 6rem);}
+  .best.nopic .why {font-size: 1.3rem; margin: 1.4rem 0 2.6rem;} .best.nopic dl {font-size: 1.25rem;} .best.nopic dd {margin-bottom: 1.4rem;}
+  .best.nopic li {font-size: 1.4rem; margin-bottom: 1.3rem;}
+}
 .st-key-others {padding: 2rem 3rem;}
 .st-key-others h3, .st-key-ai h3 {font-size: 1.9rem; letter-spacing: -.03em;}
 .row {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 2.5rem;}
-.other img, .other .nopic {height: 340px;}
-.other .nopic {background: #1F5C3A; color: #fff; display: flex; align-items: flex-end; padding: 1.2rem; margin-bottom: .9rem;}
-.other .nopic span {font-weight: 900; font-size: 3.6rem; line-height: 1; letter-spacing: -.05em;}
-.other .nopic + h3 {display: none;}
+.other img {height: 340px;}
+.other.nopic {background: #E6EDE2; padding: 1.6rem;}
 .other h3 {font-size: 1.6rem !important; font-weight: 900; margin: .3rem 0 0; padding: 0;}
 .other .why {font-size: 1rem; margin: .4rem 0 1rem;}
 summary {cursor: pointer; font-weight: 700; padding: .7rem 0; border-top: 2px solid #16130F;}
@@ -129,7 +131,7 @@ summary {cursor: pointer; font-weight: 700; padding: .7rem 0; border-top: 2px so
   .st-key-topbar {padding: .6rem 1.1rem; gap: .2rem 1.1rem !important;}
   .st-key-topbar > div:first-child {flex-basis: 100%;}
   .st-key-ask_panel, .st-key-others, .st-key-ai {padding: 1.8rem 1.1rem;}
-  .best .text {padding: .4rem 1.1rem 1.5rem;} .best .nopic {padding: 1.2rem 1.1rem;} .hero figcaption, .best figcaption {padding-left: 1.1rem;}
+  .best .text {padding: .4rem 1.1rem 1.5rem;} .best.nopic .text {padding-top: 1.4rem;} .hero figcaption, .best figcaption {padding-left: 1.1rem;}
   .st-key-result_panel [data-testid="stCaptionContainer"] {padding: 0 1.1rem;}
   .hero img, .best img {height: 320px; min-height: 0;}
   .two {grid-template-columns: 1fr; gap: .6rem;}
