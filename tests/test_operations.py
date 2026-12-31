@@ -3,7 +3,7 @@ import importlib, json, os, runpy, sys, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "recipe-api"))
-from failover import AIDown, Failover, first_alive
+from failover import AIDown, Failover, check_servers
 from ingredients import check_proposal, hidden
 
 
@@ -55,10 +55,8 @@ def test_no_backup_configured():
     assert Failover([("main", main)]).run("chat") == "PC1"
 
 
-def test_first_alive():
-    assert first_alive([("main", FakeAI("", False)), ("backup", FakeAI(""))]) == "backup"
-    with pytest.raises(AIDown):
-        first_alive([("main", FakeAI("", False))])
+def test_check_servers():
+    assert check_servers([("main", FakeAI("", False)), ("backup", FakeAI(""))]) == {"main": False, "backup": True}
 
 
 # ── 백업과 되살리기 ──

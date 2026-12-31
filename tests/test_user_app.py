@@ -27,6 +27,7 @@ class FakeApi:
     def __init__(self):
         self.foods, self.asked = ["새우"], []
         self.foods_status = self.me_status = 200  # None이면 연결 실패
+        self.ai_down = set()  # 503을 돌려줄 주소: recommend, suggest
 
     def request(self, method, url, json=None, **kwargs):
         path = url.split("/api/")[1]
@@ -34,6 +35,8 @@ class FakeApi:
             return Reply({"ingredients": ["계란", "김치"], "groups": ["고기"]})
         if path in ("recommend", "suggest"):
             self.asked.append((path, json))
+            if path in self.ai_down:
+                return Reply({"detail": "쓸 수 있는 AI 서버가 없습니다."}, 503)
             base = {"have": [], "exclude": json["exclude"], "not_spicy": False}
             return Reply({**base, "recipe": RECIPE} if path == "suggest" else {**base, "recipes": [RECIPE]})
         if path == "auth/login":
@@ -155,3 +158,39 @@ def test_logout_clears_results(api, at):
     ask(at)
     click(at, "로그아웃")
     assert not any(k in at.session_state for k in ("token", "result", "auto", "ai", "question"))
+
+
+AI_DOWN = "지금 AI가 응답하지 않아 추천할 수 없습니다. 잠시 후 다시 시도하세요."
+
+
+def test_recommend_tells_ai_is_down(api, at):
+    api.ai_down = {"recommend"}
+    ask(at)
+    assert texts(at, "error") == AI_DOWN and "result" not in at.session_state
+
+
+def test_suggest_tells_ai_is_down(api, at):
+    ask(at)
+    api.ai_down = {"suggest"}
+    click(at, "AI에게 물어보기")
+    assert texts(at, "error") == AI_DOWN and "result" in at.session_state  # 위의 추천은 그대로 남음
+
+
+@pytest.mark.parametrize("servers", [{"main": False, "backup": True}, {"main": False, "backup": False}])
+def test_admin_shows_ai_status(monkeypatch, servers):
+    down = not any(servers.values())
+
+    def request(method, url, **kwargs):
+        reply = Reply({"all_down": down, "servers": servers} if url.endswith("/api/ai-status") else {"status": "ok"})
+        reply.text = ""
+        return reply
+    monkeypatch.setattr(requests, "request", request)
+    monkeypatch.setattr(requests, "get", lambda url, **k: request("GET", url))
+    at = AppTest.from_file(os.path.join(USER, "..", "admin", "admin_app.py"), default_timeout=20)
+    at.session_state["login"] = True
+    at.run()
+    at.sidebar.radio[0].set_value("서비스 상태").run()
+    assert not at.exception
+    assert "기본 AI (main) → 응답 없음" in texts(at, "markdown")
+    assert ("예비 AI (backup) → " + ("응답 없음" if down else "응답함")) in texts(at, "markdown")
+    assert ("모두 멈췄습니다" in texts(at, "error")) == down

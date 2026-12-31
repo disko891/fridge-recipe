@@ -1,4 +1,5 @@
-import os, re, hmac, json, time, logging, secrets
+import asyncio, os, re, hmac, json, time, logging, secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Annotated, Any
@@ -9,7 +10,7 @@ from fastapi import Body, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from ingredients import GROUPS, ALIASES, WIDE, parse, parse_unknown, expand_exclude, contains, violations, hidden, check_proposal
-from failover import AIDown, Failover, first_alive
+from failover import AIDown, Failover, check_servers
 from accounts import MAX_USERS, AccountError, Accounts, cannot_eat
 
 # 로그 형식: 시간, 수준, 내용 (kubectl logs로 확인)
@@ -35,6 +36,8 @@ MAX_PROPOSALS = 100  # 승인 대기 제안의 최대 개수. 장난으로 DB가
 AI_URLS = [("main", OLLAMA_URL)] + ([("backup", OLLAMA_URL_BACKUP)] if OLLAMA_URL_BACKUP else [])
 ai = Failover([(name, ollama.Client(host=url, timeout=httpx.Timeout(60, connect=3))) for name, url in AI_URLS])
 health_ai = [(name, ollama.Client(host=url, timeout=2)) for name, url in AI_URLS]  # 상태 확인용: 2초 안에 응답 없으면 실패
+# readyz 전용 스레드. AI를 기다리는 요청이 공용 스레드를 다 써도 readyz는 밀리지 않음
+ready_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="readyz")
 app = FastAPI(title="Fridge Recipe API", version="1.6.0")
 
 
@@ -264,19 +267,26 @@ def write_suggestion(message, have, exclude, not_spicy, avoid, seasoning_names, 
 
 # ── 상태 확인 ─────────────────────────────────────
 @app.get("/api/healthz")
-def healthz():
+async def healthz():  # async라서 공용 스레드를 기다리지 않음
     return {"status": "ok"}
 
 
 @app.get("/api/readyz")
-def readyz():
+async def readyz():
+    """Chroma만 확인함. AI가 멈춰도 로그인, 제안, 백업은 되어야 하므로 AI 상태는 /api/ai-status로 따로 알림"""
     try:
-        get_collection()
-        alive = first_alive(health_ai)
+        await asyncio.get_running_loop().run_in_executor(ready_pool, get_collection)
     except Exception as e:
         log.warning("readyz 실패: %s", e)
         return JSONResponse(status_code=503, content={"status": "not ready", "reason": str(e)})
-    return {"status": "ready", "ai": alive}  # main은 PC1의 AI, backup은 예비인 PC2의 AI
+    return {"status": "ready"}
+
+
+@app.get("/api/ai-status")
+def ai_status():
+    """AI 서버마다 응답하는지 알려 줌. main은 PC1의 AI, backup은 예비인 PC2의 AI"""
+    servers = check_servers(health_ai)
+    return {"all_down": not any(servers.values()), "servers": servers}
 
 
 # ── 사용자 기능 ───────────────────────────────────

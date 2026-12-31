@@ -176,3 +176,10 @@ elif menu == "서비스 상태":
             st.write(f"{path} → {r.status_code} {r.text}")
         except requests.RequestException:
             st.error(f"{path} → 연결 실패")
+    st.subheader("AI 서버")
+    data = call("GET", "/api/ai-status")
+    if data:
+        for name, ok in data["servers"].items():
+            st.write(f"{'기본' if name == 'main' else '예비'} AI ({name}) → {'응답함' if ok else '응답 없음'}")
+        if data["all_down"]:
+            st.error("AI 서버가 모두 멈췄습니다. 추천과 AI 제안을 쓸 수 없습니다.")

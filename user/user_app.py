@@ -22,6 +22,7 @@ def ingredient_names():
     return data["ingredients"], data["groups"]
 
 
+AI_DOWN = "지금 AI가 응답하지 않아 추천할 수 없습니다. 잠시 후 다시 시도하세요."  # API가 503을 돌려줄 때
 RESULT_KEYS = ("result", "question", "auto", "ai", "ai_names")  # 화면에 남는 추천 결과. auto는 자동으로 뺀 재료
 
 
@@ -37,6 +38,9 @@ def recommend(body):
         except requests.RequestException:
             st.error("API 서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요.")
             st.stop()
+    if r.status_code == 503:
+        st.error(AI_DOWN)
+        st.stop()
     if r.status_code != 200:
         st.error(f"API 오류 {r.status_code}")
         st.stop()
@@ -53,6 +57,9 @@ def suggest(body, shown):
             return None
     if r.status_code == 502:
         st.warning("AI가 조건에 맞는 요리를 만들지 못했습니다. 한 번 더 눌러 보세요.")
+        return None
+    if r.status_code == 503:
+        st.error(AI_DOWN)
         return None
     if r.status_code != 200:
         st.error(f"AI 제안 오류 {r.status_code}")

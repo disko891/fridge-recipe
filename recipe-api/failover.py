@@ -37,13 +37,14 @@ class AIDown(Exception):
     """모든 AI 서버가 실패함"""
 
 
-def first_alive(servers):
-    """상태 확인용: 지금 응답하는 첫 서버의 이름. 없으면 마지막 오류를 냄"""
-    error = None
+def check_servers(servers):
+    """상태 확인용: 서버마다 지금 응답하는지 알려 줌. 예: {"main": False, "backup": True}"""
+    result = {}
     for name, client in servers:
         try:
             client.list()
-            return name
+            result[name] = True
         except Exception as e:
-            error = e
-    raise AIDown(f"AI 서버에 연결할 수 없음: {error}") from error
+            log.warning("AI 서버 %s 상태 확인 실패: %s", name, e)
+            result[name] = False
+    return result
