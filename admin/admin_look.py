@@ -56,4 +56,14 @@ h1 {font-size: 2.9rem !important; letter-spacing: -.045em;}
 thead th {background: #fff; box-shadow: inset 0 -2px #16130F;} td {border: 0; border-bottom: 1px solid #D9D5CE;}
 table, th {border: 0 !important;} td.name {font-weight: 900; font-size: 1.12rem;}
 tbody tr:hover {background: #EEF3EC;}
+/* 서버 상태 칸 */
+.meters {display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1.6rem 2.4rem; margin: .2rem 0 1rem;}
+.meter {border-top: 2px solid #16130F; padding-top: .6rem;}
+.meter h4 {font-size: 1rem; font-weight: 700; margin: 0; padding: 0;}
+.meter b {display: block; font-size: 2.3rem; font-weight: 900; letter-spacing: -.03em; line-height: 1.3;}
+.meter b.none {font-size: 1.4rem; line-height: 2.1; letter-spacing: 0; color: #5A544B;}
+.meter p {font-size: .92rem; margin: .4rem 0 0; color: #5A544B;}
+.meter .bar {height: 8px; background: #DCE6DE;} .meter .bar i {display: block; height: 100%; background: #1F5C3A;}
+.meter.full .bar {background: #F3D9D5;} .meter.full .bar i {background: #B3261E;} .meter.full p {color: #B3261E; font-weight: 700;}
+table.models {min-width: 0;} table.models td {padding: .7rem .8rem;}
 </style>"""

@@ -46,6 +46,10 @@ services:
       API_URL: http://recipe-api:8000
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN}
+      # GPU 상태를 읽는 주소 (monitoring/gpu_ollama_exporter.py)
+      METRICS_URL: ${METRICS_URL:-http://host.docker.internal:9835/metrics}
+    extra_hosts:
+    - "host.docker.internal:host-gateway"
     depends_on:
     - recipe-api
     restart: unless-stopped

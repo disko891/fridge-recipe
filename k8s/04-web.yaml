@@ -32,6 +32,13 @@ spec:
             secretKeyRef:
               name: app-secret
               key: admin-api-token
+        # GPU 상태를 읽는 주소. NODE_IP에는 이 Pod가 실행되는 PC의 IP가 저절로 들어감
+        - name: NODE_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+        - name: METRICS_URL
+          value: "http://$(NODE_IP):9835/metrics"
         lifecycle:
           preStop:
             sleep:
