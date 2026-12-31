@@ -1,0 +1,20 @@
+[server]
+enableStaticServing = true
+[client]
+toolbarMode = "minimal"
+[theme]
+base = "light"
+primaryColor = "#1F5C3A"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#16130F"
+linkColor = "#16130F"
+borderColor = "#16130F"
+showWidgetBorder = true
+baseRadius = "none"
+font = "Noto Sans KR, Apple SD Gothic Neo, Malgun Gothic, sans-serif:https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap"
+headingFont = "Noto Sans KR, Apple SD Gothic Neo, Malgun Gothic, sans-serif"
+headingFontWeights = 900
+[theme.sidebar]
+backgroundColor = "#1F5C3A"
+textColor = "#FFFFFF"

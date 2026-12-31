@@ -1,9 +1,15 @@
 import os, hmac, json
 import requests
 import streamlit as st
+from admin_look import CSS, recipe_table
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
 HEADERS = {"X-Admin-Token": os.environ.get("ADMIN_API_TOKEN", "")}
+
+# 로그인한 뒤에는 표와 입력칸이 넓게 보이도록 화면 폭을 다 씀. 색과 글꼴은 .streamlit/config.toml과 admin_look.py에 있음
+st.set_page_config(page_title="레시피 관리자", page_icon=":material/kitchen:",
+                   layout="wide" if st.session_state.get("login") else "centered")
+st.html(CSS)
 
 
 def call(method, path, **kwargs):
@@ -29,7 +35,7 @@ if "login" not in st.session_state:
 if not st.session_state.login:
     st.title("관리자 로그인")
     pw = st.text_input("비밀번호", type="password")
-    if st.button("로그인"):
+    if st.button("로그인", type="primary"):
         if hmac.compare_digest(pw.encode(), os.environ["ADMIN_PASSWORD"].encode()):
             st.session_state.login = True
             st.rerun()
@@ -37,8 +43,10 @@ if not st.session_state.login:
             st.error("비밀번호가 틀렸습니다.")
     st.stop()
 
-st.title("레시피 관리자")
-menu = st.sidebar.radio("메뉴 선택", ["레시피 등록·수정", "사용자 제안 확인", "레시피 목록·삭제", "파일로 한꺼번에 등록", "회원 관리", "서비스 상태"])
+st.sidebar.html('<div class="brand">레시피 관리자</div>')
+menu = st.sidebar.radio("메뉴", ["레시피 등록·수정", "사용자 제안 확인", "레시피 목록·삭제", "파일로 한꺼번에 등록", "회원 관리", "서비스 상태"],
+                        label_visibility="collapsed")
+st.title(menu)
 
 if menu == "레시피 등록·수정":
     data = call("GET", "/api/recipes")
@@ -49,16 +57,17 @@ if menu == "레시피 등록·수정":
                         format_func=lambda x: f"{x} {old[x]['name']}" if x in old else x)
     r = old.get(pick, {})
     with st.form(f"form_{pick}"):
-        rid = st.text_input("ID (영문 소문자, 숫자)", r.get("id", ""), disabled=bool(r))
-        name = st.text_input("이름", r.get("name", ""))
-        ingredients = st.text_input("주재료 (쉼표로 구분)", ", ".join(r.get("ingredients", [])))
-        seasonings = st.text_input("양념 (쉼표로 구분)", ", ".join(r.get("seasonings", [])))
-        tags = st.text_input("특징 (쉼표로 구분, 매우면 '매콤한'을 꼭 넣기)", ", ".join(r.get("tags", [])))
-        minutes = st.number_input("걸리는 시간(분). 모르면 비워 두기", 1, 600, r.get("minutes", 20))
+        left, right = st.columns(2, gap="medium")
+        rid = left.text_input("ID (영문 소문자, 숫자)", r.get("id", ""), disabled=bool(r))
+        name = left.text_input("이름", r.get("name", ""))
+        ingredients = right.text_input("주재료 (쉼표로 구분)", ", ".join(r.get("ingredients", [])))
+        seasonings = right.text_input("양념 (쉼표로 구분)", ", ".join(r.get("seasonings", [])))
+        tags = left.text_input("특징 (쉼표로 구분, 매우면 '매콤한'을 꼭 넣기)", ", ".join(r.get("tags", [])))
+        minutes = right.number_input("걸리는 시간(분). 모르면 비워 두기", 1, 600, r.get("minutes", 20))
         desc = st.text_input("한 줄 소개", r.get("desc", ""))
-        steps = st.text_area("만드는 법 (한 줄에 한 단계)", "\n".join(r.get("steps", [])))
+        steps = st.text_area("만드는 법 (한 줄에 한 단계)", "\n".join(r.get("steps", [])), height=160)
         source = st.text_input("출처 (책 이름이나 웹 주소. 직접 썼으면 '직접 작성')", r.get("source", ""), max_chars=200)
-        if st.form_submit_button("저장"):
+        if st.form_submit_button("저장", type="primary"):
             item = {"id": r.get("id", rid.strip()), "name": name.strip(), "ingredients": split(ingredients),
                     "seasonings": split(seasonings), "tags": split(tags), "minutes": minutes,
                     "desc": desc.strip(), "steps": split(steps, "\n"),
@@ -86,10 +95,11 @@ elif menu == "사용자 제안 확인":
         st.warning("확인할 점\n" + "\n".join(f"- {c}" for c in p["checks"]))
     st.caption("내용을 읽고 틀린 곳을 고친 뒤 승인하세요. 재료가 빠지면 '새우 빼고' 같은 조건이 틀릴 수 있습니다.")
     with st.form(f"proposal_{p['id']}", enter_to_submit=False):
-        name = st.text_input("이름", p["name"])
-        ingredients = st.text_input("주재료 (쉼표로 구분)", ", ".join(p["ingredients"]))
-        seasonings = st.text_input("양념 (쉼표로 구분)", ", ".join(p["seasonings"]))
-        tags = st.text_input("특징 (쉼표로 구분, 매우면 '매콤한'을 꼭 넣기)", placeholder="예: 매콤한, 국물")
+        left, right = st.columns(2, gap="medium")
+        name = left.text_input("이름", p["name"])
+        ingredients = right.text_input("주재료 (쉼표로 구분)", ", ".join(p["ingredients"]))
+        seasonings = right.text_input("양념 (쉼표로 구분)", ", ".join(p["seasonings"]))
+        tags = left.text_input("특징 (쉼표로 구분, 매우면 '매콤한'을 꼭 넣기)", placeholder="예: 매콤한, 국물")
         minutes = st.number_input("걸리는 시간(분). 모르면 비워 두기", 1, 600, p["minutes"])
         desc = st.text_input("한 줄 소개", p["desc"])
         steps = st.text_area("만드는 법 (한 줄에 한 단계)", "\n".join(p["steps"]), height=160)
@@ -114,9 +124,10 @@ elif menu == "레시피 목록·삭제":
         st.success(st.session_state.pop("notice"))
     data = call("GET", "/api/recipes")
     if data:
-        st.metric("등록된 레시피 수", data["count"])
-        st.dataframe([{"ID": r["id"], "이름": r["name"], "주재료": ", ".join(r["ingredients"]),
-                       "특징": ", ".join(r["tags"]), "분": r["minutes"], "출처": r["source"]} for r in data["recipes"]])
+        find = st.text_input("찾기", placeholder="이름이나 재료를 적으세요. 예: 두부")
+        found = [r for r in data["recipes"] if find.strip() in " ".join([r["name"], *r["ingredients"], *r["tags"]])]
+        st.caption(f"등록된 레시피 {data['count']}개" + (f" 중 {len(found)}개" if find.strip() else ""))
+        st.html(recipe_table(found))
         names = {r["id"]: r["name"] for r in data["recipes"]}
         if names:
             target = st.selectbox("삭제할 레시피", list(names), format_func=lambda x: f"{x} {names[x]}")
@@ -152,7 +163,7 @@ elif menu == "회원 관리":
         st.stop()
     st.dataframe([{"아이디": u["username"], "가입한 때": u["created_at"],
                    "상태": "정지" if u["disabled"] else "잠김(비밀번호 오류)" if u["locked"] else "정상"}
-                  for u in data["users"]])
+                  for u in data["users"]], hide_index=True)
     users = {u["username"]: u for u in data["users"]}
     target = st.selectbox("관리할 회원", list(users))
     disabled = users[target]["disabled"]

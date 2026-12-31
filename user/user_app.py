@@ -1,17 +1,12 @@
 import os, re
 import requests
 import streamlit as st
-from images import dish_image, with_icon
+from look import CSS, big, small, note, ai_card
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
 
-st.set_page_config(page_title="냉장고 레시피", page_icon=":material/kitchen:", layout="wide")
-
-# 줄바꿈과 재료 그림 크기 맞추기
-st.html("""<style>
-.stMainBlockContainer {padding-top: 3rem; word-break: keep-all;}
-[data-testid="stMarkdownContainer"] p img {height: 1.4em; max-height: none; width: auto; vertical-align: -0.3em; display: inline;}
-</style>""")
+st.set_page_config(page_title="냉장고 레시피", page_icon=":material/kitchen:", layout="wide", initial_sidebar_state="collapsed")
+st.html(CSS)
 
 
 @st.cache_data(ttl=60)
@@ -67,24 +62,13 @@ def suggest(body, shown):
     return r.json()
 
 
-def picture(name, width):
-    # st.image는 그림을 Pod 하나의 메모리에만 두어, Pod가 2개면 깨질 수 있음. 모든 Pod에 있는 static 폴더의 주소를 바로 씀
-    st.html(f'<img src="app/{dish_image(name)}" width="{width}" alt="">')
-
-
-def ingredients_line(recipe):
-    st.markdown(" ".join([f":green-badge[{with_icon(x)} 있음]" for x in recipe["have"]]
-                         + [f":orange-badge[{with_icon(x)} 필요]" for x in recipe["missing"]]))
-
-
 def ai_section(body, shown):
     """저장된 레시피와 섞이지 않게 맨 아래에 따로 보여 주는 AI 제안"""
-    st.divider()
     st.subheader("AI에게 다른 요리도 물어보기")
     st.caption("위의 추천은 저장된 레시피에서 골랐습니다. 아래는 AI가 자기 지식으로 새로 만든 제안입니다. "
                "다시 누르면 다른 요리를 제안합니다.")
     old = st.session_state.get("ai")
-    if st.button("AI에게 물어보기", icon=":material/smart_toy:"):
+    if st.button("AI에게 물어보기"):
         saved = load_cannot_eat()
         if set(saved) != set(st.session_state["auto"]):
             # 추천받은 뒤에 로그인했거나 다른 곳에서 재료를 바꿈. 위의 추천에 못 먹는 재료가 있을 수 있어 지움
@@ -99,33 +83,10 @@ def ai_section(body, shown):
     if not old:
         return
     recipe = old["recipe"]
-    with st.container(border=True):
-        st.warning("AI가 만든 제안입니다. 저장된 레시피가 아니니 재료와 조리법을 직접 확인하세요.",
-                   icon=":material/warning:")
-        left, right = st.columns([3, 2], gap="large")
-        with left:
-            picture(recipe["name"], 88)
-            st.markdown(f"#### {recipe['name']}")
-            st.write(recipe["desc"])
-            ingredients_line(recipe)
-            for line in excluded_lines(old["exclude"]):
-                st.caption(line)
-        with right:
-            st.metric("AI가 예상한 시간", f"{recipe['minutes']}분")
-            st.markdown("**만드는 법**")
-            method(recipe)
-
-
-def time_text(recipe):
-    """걸리는 시간. 자료에 시간이 없는 레시피는 지어내지 않고 정보 없음으로 보여 줌"""
-    return f"{recipe['minutes']}분" if recipe.get("minutes") else "정보 없음"
-
-
-def method(recipe):
-    st.markdown("\n".join(f"{i}. {s}" for i, s in enumerate(recipe["steps"], 1)))
-    if recipe["seasonings"]:
-        st.caption("양념: " + ", ".join(recipe["seasonings"]))
-    st.caption("출처: " + recipe.get("source", "출처 미기록"))
+    st.warning("AI가 만든 제안입니다. 저장된 레시피가 아니니 재료와 조리법을 직접 확인하세요.")
+    for line in excluded_lines(old["exclude"]):
+        st.caption(line)
+    st.html(ai_card(recipe))
 
 
 def split(text, sep=","):
@@ -324,7 +285,7 @@ LOGIN_LOST = "로그인이 풀려 못 먹는 재료를 자동으로 뺄 수 없�
 
 
 def account_section(options):
-    """로그인 칸. 이번에 로그인이 풀렸으면 True를 돌려줌"""
+    """맨 위의 메뉴 줄. 이번에 로그인이 풀렸으면 True를 돌려줌"""
     lost = False
     if "token" in st.session_state:
         # 관리자가 정지하거나 삭제했으면 바로 로그아웃함. 연결 오류일 때는 그대로 둠
@@ -332,108 +293,98 @@ def account_section(options):
         if r is not None and r.status_code == 401:
             forget_user()
             lost = True
-            st.warning("로그인이 풀렸습니다. 다시 로그인해 주세요.")
+    with st.container(key="topbar", horizontal=True, vertical_alignment="center"):
+        st.html('<div class="brand">냉장고 레시피</div>')
+        if st.button("레시피 제안하기"):
+            propose()
+        if "token" in st.session_state:
+            if st.button("못 먹는 재료"):
+                cannot_eat_dialog(options, load_cannot_eat())
+            if st.button("비밀번호 변경"):
+                password_dialog()
+            if st.button("로그아웃"):
+                auth("POST", "logout")
+                forget_user()
+                st.rerun()
+        else:
+            if st.button("로그인"):
+                login_dialog()
+            if st.button("회원가입"):
+                signup_dialog()
+    if lost:
+        st.warning("로그인이 풀렸습니다. 다시 로그인해 주세요.")
     if "notice" in st.session_state:
         st.success(st.session_state.pop("notice"))
-    left, right = st.columns(2)
-    if "token" in st.session_state:
-        st.caption(f"{st.session_state['username']} 님으로 로그인했습니다.")
-        if left.button("로그아웃", width="stretch"):
-            auth("POST", "logout")
-            forget_user()
-            st.rerun()
-        if right.button("비밀번호 변경", width="stretch"):
-            password_dialog()
-        if st.button("못 먹는 재료", icon=":material/no_food:", width="stretch"):
-            cannot_eat_dialog(options, load_cannot_eat())
-    else:
-        if left.button("로그인", width="stretch"):
-            login_dialog()
-        if right.button("회원가입", width="stretch"):
-            signup_dialog()
-        st.caption("로그인하지 않으면 저장한 못 먹는 재료가 자동으로 빠지지 않습니다. 새로 고침하면 다시 로그인해 주세요.")
     return lost
 
 
-# ── 왼쪽: 입력 ─────────────────────────────────────
+def login_line(lost):
+    """입력칸 위의 로그인 상태 한 줄"""
+    if "token" in st.session_state:
+        name = st.session_state["username"].replace("_", "\\_")
+        st.markdown(f"**{name} 님** 저장한 못 먹는 재료를 자동으로 뺍니다.")
+    elif lost:
+        st.markdown("**로그인이 풀렸습니다.** 못 먹는 재료가 자동으로 빠지지 않습니다. 다시 로그인해 주세요.")
+    else:
+        st.markdown("**로그인 안 함.** 못 먹는 재료가 자동으로 빠지지 않습니다. 새로 고침하면 다시 로그인해 주세요.")
+
+
+# ── 맨 위: 메뉴 ───────────────────────────────────
 try:
     names, groups = ingredient_names()
 except requests.RequestException:
     names, groups = [], []
+login_lost = account_section(groups + names)
 
-with st.sidebar:
-    st.header("냉장고 레시피")
-    login_lost = account_section(groups + names)
-    st.divider()
+# ── 왼쪽: 입력, 오른쪽: 사진과 결과 ─────────────────
+ask, result = st.columns([5, 7], gap=None)
+with ask.container(key="ask_panel"):
+    st.title("냉장고에 뭐 있어요?")
+    login_line(login_lost)
     with st.form("ask", border=False):
-        message = st.text_area("무엇이 있고, 어떤 게 먹고 싶으세요?", placeholder="예: 계란이랑 김치 있어, 매콤한 거", max_chars=300, height=100)
+        message = st.text_area("무엇이 있고, 어떤 게 먹고 싶으세요?", placeholder="예: 계란이랑 김치 있어, 매콤한 거", max_chars=300, height=120)
         have = st.multiselect("있는 재료 (선택)", names, placeholder="골라 주세요")
         exclude = st.multiselect("뺄 재료 (선택)", groups + names, placeholder="골라 주세요")
         go = st.form_submit_button("추천받기", type="primary", width="stretch")
     st.caption("알레르기가 있으면 제품 성분표를 직접 확인하세요. 레시피에 적지 않은 성분은 거를 수 없습니다.")
-    st.divider()
-    if st.button("레시피 제안하기", icon=":material/edit_note:", width="stretch"):
-        propose()
 
-# ── 오른쪽: 결과 ───────────────────────────────────
-if "warning" in st.session_state:
-    st.warning(st.session_state.pop("warning"))
-if go:
-    clear_results()
-    if login_lost:  # 로그인하지 않은 추천으로 넘어가면 못 먹는 재료가 나올 수 있으므로 멈춤
-        st.error(LOGIN_LOST)
+with result.container(key="result_panel"):
+    if "warning" in st.session_state:
+        st.warning(st.session_state.pop("warning"))
+    if go:
+        clear_results()
+        if login_lost:  # 로그인하지 않은 추천으로 넘어가면 못 먹는 재료가 나올 수 있으므로 멈춤
+            st.error(LOGIN_LOST)
+            st.stop()
+        if not message.strip() and not have:
+            st.warning("문장을 적거나 있는 재료를 골라 주세요.")
+            st.stop()
+        st.session_state["question"] = {"message": message.strip() or ", ".join(have) + " 있어", "have": have, "exclude": exclude}
+        st.session_state["auto"] = load_cannot_eat()
+        st.session_state["result"] = recommend(add_exclude(st.session_state["question"], st.session_state["auto"]))
+    data = st.session_state.get("result")
+    if not data:
+        st.html(note())
         st.stop()
-    if not message.strip() and not have:
-        st.warning("문장을 적거나 있는 재료를 골라 주세요.")
+    understood = []
+    if data["have"]:
+        understood.append("있는 재료: " + ", ".join(data["have"]))
+    understood += excluded_lines(data["exclude"])
+    if data["not_spicy"]:
+        understood.append("맵지 않은 요리만")
+    if understood:
+        st.caption(" / ".join(understood))
+    if not data["recipes"]:
+        st.warning("조건에 맞는 레시피가 없습니다. 뺄 재료를 줄이거나 아래에서 AI에게 물어보세요.")
+        ai_section(st.session_state["question"], [])
         st.stop()
-    st.session_state["question"] = {"message": message.strip() or ", ".join(have) + " 있어", "have": have, "exclude": exclude}
-    st.session_state["auto"] = load_cannot_eat()
-    st.session_state["result"] = recommend(add_exclude(st.session_state["question"], st.session_state["auto"]))
-
-data = st.session_state.get("result")
-if not data:
-    st.title("냉장고에 있는 재료를 알려 주세요")
-    st.write("왼쪽 칸에 있는 재료와 먹고 싶은 느낌을 적으면 레시피 3개를 골라 드립니다.")
-    st.caption("휴대폰에서는 왼쪽 위의 화살표(>>)를 누르면 입력칸이 열립니다.")
-    st.stop()
-
-understood = []
-if data["have"]:
-    understood.append("있는 재료: " + ", ".join(data["have"]))
-understood += excluded_lines(data["exclude"])
-if data["not_spicy"]:
-    understood.append("맵지 않은 요리만")
-if understood:
-    st.caption(" / ".join(understood))
-if not data["recipes"]:
-    st.warning("조건에 맞는 레시피가 없습니다. 뺄 재료를 줄이거나 아래에서 AI에게 물어보세요.")
-    ai_section(st.session_state["question"], [])
-    st.stop()
-
-best, others = data["recipes"][0], data["recipes"][1:]
-with st.container(border=True):
-    left, right = st.columns([3, 2], gap="large")
-    with left:
-        st.markdown(":primary[**가장 잘 맞는 요리**]")
-        picture(best["name"], 150)
-        st.title(best["name"])
-        st.write(best["reason"])
-        ingredients_line(best)
-    with right:
-        st.metric("걸리는 시간", time_text(best))
-        st.markdown("**만드는 법**")
-        method(best)
+    best, others = data["recipes"][0], data["recipes"][1:]
+    st.html(big(best))
 
 if others:
-    st.subheader("이것도 만들 수 있어요")
-    for col, recipe in zip(st.columns(2), others):
-        with col.container(border=True, height="stretch"):
-            picture(recipe["name"], 88)
-            st.markdown(f"#### {recipe['name']}")
-            st.caption("걸리는 시간: " + time_text(recipe))
-            st.write(recipe["reason"])
-            ingredients_line(recipe)
-            with st.expander("만드는 법"):
-                method(recipe)
+    with st.container(key="others"):
+        st.subheader("이것도 만들 수 있어요")
+        st.html('<div class="row">' + "".join(small(r) for r in others) + "</div>")
 
-ai_section(st.session_state["question"], [r["name"] for r in data["recipes"]])
+with st.container(key="ai"):
+    ai_section(st.session_state["question"], [r["name"] for r in data["recipes"]])
