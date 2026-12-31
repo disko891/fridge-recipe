@@ -66,4 +66,5 @@ tbody tr:hover {background: #EEF3EC;}
 .meter .bar {height: 8px; background: #DCE6DE;} .meter .bar i {display: block; height: 100%; background: #1F5C3A;}
 .meter.full .bar {background: #F3D9D5;} .meter.full .bar i {background: #B3261E;} .meter.full p {color: #B3261E; font-weight: 700;}
 table.models {min-width: 0;} table.models td {padding: .7rem .8rem;}
+@media (max-width: 640px) {table.models th, table.models td {padding: .6rem .3rem; font-size: .9rem;}}
 </style>"""

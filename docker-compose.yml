@@ -48,6 +48,8 @@ services:
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN}
       # GPU 상태를 읽는 주소 (monitoring/gpu_ollama_exporter.py)
       METRICS_URL: ${METRICS_URL:-http://host.docker.internal:9835/metrics}
+      # 지난 기록을 읽는 주소. PC2에는 Prometheus가 없어 비워 둠
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-}
     extra_hosts:
     - "host.docker.internal:host-gateway"
     depends_on:

@@ -2,7 +2,7 @@ import os, hmac, json
 import requests
 import streamlit as st
 from admin_look import CSS, recipe_table
-import server_status
+import server_history, server_status
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
 HEADERS = {"X-Admin-Token": os.environ.get("ADMIN_API_TOKEN", "")}
@@ -183,6 +183,7 @@ elif menu == "회원 관리":
         st.rerun()
 elif menu == "서비스 상태":
     server_status.show()
+    server_history.show()
     st.subheader("추천 API")
     for path in ["/api/healthz", "/api/readyz"]:
         try:

@@ -39,6 +39,9 @@ spec:
               fieldPath: status.hostIP
         - name: METRICS_URL
           value: "http://$(NODE_IP):9835/metrics"
+        # 지난 기록을 읽는 주소. monitoring 네임스페이스에 설치한 Prometheus의 Service
+        - name: PROMETHEUS_URL
+          value: "http://monitoring-kube-prometheus-prometheus.monitoring:9090"
         lifecycle:
           preStop:
             sleep:
